@@ -181,5 +181,7 @@ Spatial model and render mode are orthogonal: `THREE_D + HEADLESS` is valid, whi
 - Do not say drift passed when the unwrapped `sema drift --cache fresh --json` payload returned `sucesso:false`, a non-empty `vinculos_quebrados`, `rotas_divergentes`, or `impls_quebrados` list. `vinculos_fora_do_escopo` entries are informational scope hints, not broken links.
 - Do not declare a UI responsive without mobile/desktop proof; horizontal scroll at 390px blocks closure.
 
+Historical migration rule: Historical migrations (including Prisma migrations/<timestamp>_<name>/migration.sql) retain their SQL bytes and contract links. Do not add headers, reformat SQL or remove a binding just to pass a gate. The path proves neither application nor checksum: check the project runbook and database migration history. Change behavior through a new migration and current schema/code bindings, preserving relevant historical references.
+
 Governed code policy: keep the `SEMA-GOVERNED` marker, split large code by real responsibility, preserve contract links, and never treat a generated output directory as the final delivery.
 <!-- sema:agent-entrypoint:end -->

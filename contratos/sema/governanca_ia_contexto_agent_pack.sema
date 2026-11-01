@@ -164,6 +164,8 @@ module sema.produto.governanca_ia.contexto.agent_pack {
       failClosed existe
       regrasObrigatorias deve_ser distinguir_consulta_none_de_drift_fresh
       regrasObrigatorias deve_ser declarar_cache_como_aceleracao_nao_prova_final
+      politicaCodigoGovernado deve_ser excluir_sql_historico_de_edicao_de_cabecalho
+      regrasObrigatorias deve_ser preservar_vinculos_historicos_e_exigir_evidencia_de_aplicacao
     }
     tests {
       caso "gera pack a partir do guia completo por capacidade" {

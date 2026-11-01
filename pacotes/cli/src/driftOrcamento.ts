@@ -189,8 +189,22 @@ export function arquivoEhMigracaoHistoricaImutavel(caminho: string): boolean {
   const normalizado = caminho.replace(/\\/g, "/").toLowerCase();
   const partes = normalizado.split("/").filter(Boolean);
   const nome = partes.at(-1) ?? "";
-  return partes.includes("migrations")
+  const migracaoSql = partes.includes("migrations")
     && /^\d{14}_.+\.sql$/.test(nome);
+  const migracaoPrisma = nome === "migration.sql"
+    && partes.at(-3) === "migrations"
+    && /^\d{14}_.+$/.test(partes.at(-2) ?? "");
+  // O layout identifica o artefato; aplicação e checksum exigem evidência externa.
+  return migracaoSql || migracaoPrisma;
+}
+
+export const ORIENTACAO_MIGRACOES_HISTORICAS = "Migrações históricas: preserve SQL e vínculos; não acrescente cabeçalho, reformate ou apague vínculo só para passar. O caminho não prova aplicação nem checksum: confira o runbook e o histórico do banco antes de editar. Para mudar o comportamento, crie nova migração e vincule o schema/código atual, mantendo a referência histórica pertinente.";
+
+export interface OrientacaoMigracoesHistoricas {
+  arquivos: string[];
+  aplicacao: "nao_verificada";
+  checksum: "nao_verificado";
+  orientacao: string;
 }
 
 export function tipoArquivoOrcamento(caminho: string): TipoArquivoOrcamento {
@@ -286,7 +300,7 @@ export function validarArquivoTocado(entrada: {
     mensagem: tipo === "gerado"
       ? `${arquivo} e artefato gerado deterministico; valide a fonte humana governada em vez de dividir o artefato.`
       : tipo === "migracao_historica"
-        ? `${arquivo} e migracao historica imutavel; novas migrations continuam obrigadas a passar pelo gate antes de serem criadas.`
+        ? `${arquivo} tem formato de migração histórica. ${ORIENTACAO_MIGRACOES_HISTORICAS} Migrações novas ainda passam pelos gates antes da primeira aplicação.`
       : tipo === "documentacao"
         ? `${arquivo} e documentacao; nao entra no limite de codigo, mas continua governado por docs-impacto, limite de bytes e verificacao de segredos.`
       : nomeContratoArtificial
@@ -339,7 +353,9 @@ export function validarCabecalhoCodigoGovernado(entrada: {
     permitido,
     mensagem: permitido
       ? `${arquivo} possui SEMA-GOVERNED e descrição humana curta.`
-      : `${arquivo} precisa de SEMA-GOVERNED e descrição humana curta antes de concluir. Exemplo:\n${exemploCabecalho}`,
+      : arquivoEhMigracaoHistoricaImutavel(arquivo)
+        ? `${arquivo}: ${ORIENTACAO_MIGRACOES_HISTORICAS} Este gate de criação exige cabeçalho somente para uma migração comprovadamente nova e não aplicada. Exemplo apenas nessa condição:\n${exemploCabecalho}`
+        : `${arquivo} precisa de SEMA-GOVERNED e descrição humana curta antes de concluir. Exemplo:\n${exemploCabecalho}`,
     exemplo_cabecalho: exemploCabecalho,
     cobertura_ia_fraca_media_forte: true,
   };

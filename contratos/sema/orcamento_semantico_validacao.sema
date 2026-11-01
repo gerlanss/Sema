@@ -25,6 +25,8 @@ module sema.produto.orcamento_semantico.validacao {
       tipo deve_ser em [contrato, codigo, documentacao, gerado, migracao_historica]
       arquivo deve_ser artefato_deterministico_quando_tipo_gerado
       arquivo deve_ser imutavel_quando_tipo_migracao_historica
+      arquivo deve_ser reconhecer_sql_datado_e_migration_sql_em_diretorio_prisma_datado
+      arquivo deve_ser preservar_bytes_e_vinculos_sem_inferir_aplicacao_por_caminho
     }
     effects {
       auditoria arquivo_tocado_validado criticidade = alta
@@ -64,6 +66,8 @@ module sema.produto.orcamento_semantico.validacao {
       criar_arquivo_grande_para_ia_refatorar_depois
       marcar_codigo_humano_como_gerado_para_fugir_do_gate
       editar_migracao_historica_para_fugir_do_gate
+      remover_vinculo_historico_apenas_para_passar_drift
+      presumir_aplicacao_ou_checksum_verificado_pelo_nome_do_arquivo
       ocultar_excecao_gerado_acima_do_limite
       abandonar_arquivo_sem_contrato_sem_verificar_e_semantizar
     }
@@ -72,6 +76,7 @@ module sema.produto.orcamento_semantico.validacao {
     }
     vinculos {
       arquivo: "pacotes/cli/src/driftOrcamento.ts"
+      arquivo: "testes/integracao/migracoes-historicas.test.ts"
       simbolo: cli.src.drift_orcamento.validarArquivoTocado
     }
     execucao {
@@ -216,6 +221,8 @@ module sema.produto.orcamento_semantico.validacao {
       permitido existe
       mensagem existe
       mensagem deve_ser incluir_exemplo_por_extensao_quando_cabecalho_ausente
+      mensagem deve_ser condicionar_edicao_de_migracao_a_confirmacao_de_nova_e_nao_aplicada
+      mensagem deve_ser orientar_preservacao_de_historico_e_vinculos
       exemplo_cabecalho existe
       cobertura_ia_fraca_media_forte == verdadeiro
     }

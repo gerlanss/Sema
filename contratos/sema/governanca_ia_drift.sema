@@ -104,6 +104,9 @@ module sema.produto.governanca_ia.drift {
       varrer_projeto_inteiro_com_escopo_estreito
       tratar_ruido_global_como_diagnostico_util
       tratar_funcao_sql_declarada_como_vinculo_quebrado
+      sugerir_edicao_de_sql_historico_para_passar_gate
+      remover_vinculo_historico_para_ocultar_diagnostico
+      afirmar_aplicacao_ou_checksum_de_migracao_sem_evidencia_externa
       tratar_documentacao_existente_como_arquivo_inexistente
       tratar_superficie_publica_sincronizada_como_vinculo_quebrado
       catalogar_codigo_antes_de_planejar_escopo_fisico
@@ -189,6 +192,9 @@ module sema.produto.governanca_ia.drift {
       cache_fora_workspace == verdadeiro
       resultado_equivalente_sem_cache == verdadeiro
       zero_mutacao_workspace_por_cache == verdadeiro
+      arquivos_documentais_resolvidos deve_ser preservar_vinculos_de_migracoes_historicas
+      ambiguidades_explicitas deve_ser incluir_aplicacao_e_checksum_nao_verificados_em_migracoes
+      escopo_aplicado deve_ser separar_historico_de_sugestoes_de_edicao
     }
     error {
       simbolo_ambiguo {

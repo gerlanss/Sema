@@ -1,5 +1,6 @@
 // SEMA-GOVERNED: sema.produto.governanca_ia.contexto.entrypoints
 // Descrição: entrada curta para a IA consultar a CLI progressivamente, mantendo os gates de governança.
+import { ORIENTACAO_MIGRACOES_HISTORICAS } from "./driftOrcamento.js";
 import type { AgentContextPack } from "./agentContextTipos.js";
 
 const FALLBACK = 'No Windows, tente & "$env:SystemRoot\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$HOME\\.sema\\bin\\sema-managed.ps1" --version; em macOS/Linux, $HOME/.sema/bin/sema --version. Só então declare a CLI indisponível.';
@@ -34,6 +35,8 @@ Drift: com ou sem --pacote, leia payload.status.success, payload.status.score e 
 Antes de editar: inspecionar o contrato, docs-impacto com intenção e arquivo exato, drift fresh e impacto. Para sintaxe .sema, consulte docs/syntax.md ou um exemplo relevante. Módulo novo: contrato com impl/vinculos planejados -> validar -> compilar -> implementar mantendo as ligações -> testar e drift fresh. Referências planejadas ficam pendentes até o código existir; não declare sucesso antecipado.
 Guarde mudancaId de docs-impacto; após compactação, retome com sessao --mudanca-id <id> --json. Use estadoAtual recompilado e os gates retornados; conclusões do resumo da conversa não são evidência. Protocolo antigo exige sync-codex e releitura deste arquivo. Antes de concluir: validar, testes, drift --cache fresh --pacote e finalizar-mudanca --mudanca-id <id> --doc-lida <doc>, repetindo a flag por leitura. Alternativa: intenção e todos os --arquivo explícitos. Declarações têm hash e expiram com edição; não comprovam compreensão nem substituem testes. Cache acelera, não é prova final. sucesso:false, vínculos/impls quebrados ou rotas divergentes bloqueiam; fora do escopo é informativo. Avalie payload, não só ok.
 Na task, use impl { js: app.cadastrar } e vinculos { arquivo: "app.js" simbolo: app.cadastrar }. Vincule HTML/CSS como arquivos no módulo; não são impl JS. O cabeçalho SEMA-GOVERNED no código identifica o contrato, mas não substitui esses vínculos. JavaScript simples/IIFE/CommonJS não exige ES modules. Enum lista valores diretamente, sem valores { ... }.
+
+${ORIENTACAO_MIGRACOES_HISTORICAS}
 
 Divida por responsabilidade: código avisa acima de 1000 linhas e bloqueia acima de 2000; .sema avisa acima de 300 e bloqueia acima de 500. Não use parte_1/parte_2. Payload inline acima de 262144 caracteres exige divisão, não retry.
 UI/CLI: acabamento moderno e contextual, estados e responsividade; prove desktop/mobile sem overflow horizontal a 390px e smoke de saída, erro e ajuda no terminal. Preserve acentos no texto humano.

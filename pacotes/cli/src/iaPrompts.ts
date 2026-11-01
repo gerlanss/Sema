@@ -1,6 +1,8 @@
 // SEMA-GOVERNED: sema.produto.governanca_ia.drift.cache.modos, sema.governanca_ia_contexto
 // Descrição: textos oficiais de prompt e onboarding que distinguem contrato resumido de evidência fresh do código vivo.
 
+import { ORIENTACAO_MIGRACOES_HISTORICAS } from "./driftOrcamento.js";
+
 export const STARTER_IA = `Sema governa contratos; a IA executa.
 Ao criar ou editar um projeto sem Sema, pergunte pela adoção antes de implementar. Em um projeto já adotado, use AGENTS.md e SEMA_BOOT.md uma vez.
 Confirme a janela de contexto efetivamente configurada; não deduza pelo modelo.
@@ -10,6 +12,7 @@ Não carregue índices ou packs globais. O resumo selecionado pela CLI é opcion
 Antes de editar: inspecionar --drift none, docs-impacto --arquivo, drift --cache fresh --pacote e impacto.
 Guarde mudancaId de docs-impacto; retome após compactação com sessao --mudanca-id <id> --json.
 Após editar: validar, testar, drift --cache fresh --pacote e finalizar-mudanca --mudanca-id <id> --doc-lida <doc>, repetindo por leitura. Declaração de leitura não prova compreensão ou comportamento.
+${ORIENTACAO_MIGRACOES_HISTORICAS}
 Preserve SEMA-GOVERNED, impl e vinculos. Sucesso de um comando não substitui evidência do comportamento.
 Sema não autoriza publicação, mensagens, dinheiro, segredos ou bypass. Se indisponível, pare antes de editar código governado.
 `;
@@ -27,6 +30,7 @@ Entrada progressiva:
 6. Se o orçamento for insuficiente, refine o escopo ou divida a tarefa preservando as dependências.
 
 Regras de operacao:
+- ${ORIENTACAO_MIGRACOES_HISTORICAS}
 - contrato vem antes da acao: crie, edite ou remova o .sema aplicavel antes de codigo, docs operacionais, texto Author, workflow, jogo, pesquisa, legal ou ops
 - preserve o significado semantico
 - use o formatador oficial da Sema como fonte unica de estilo

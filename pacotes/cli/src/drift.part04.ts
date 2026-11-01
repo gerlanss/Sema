@@ -30,7 +30,7 @@ import { extrairSimbolosLua } from "./lua-symbols.js";
 import { contarIndentacaoPython, extrairRotasFlaskDecoradas, normalizarCaminhoFlask } from "./python-http.js";
 import { extrairRotasRust, extrairSimbolosRust } from "./rust-http.js";
 import { extrairRotasTypeScriptHttp } from "./typescript-http.js";
-import { emitirDiagnosticosArquivosOrcamento } from "./driftOrcamento.js";
+import { arquivoEhMigracaoHistoricaImutavel, emitirDiagnosticosArquivosOrcamento, ORIENTACAO_MIGRACOES_HISTORICAS } from "./driftOrcamento.js";
 
 import { ResultadoDrift, SimboloResolvido, diretoriosIgnoradosAtivos } from "./drift.part01.js";
 import type { OrigemCodigoDrift } from "./drift.part01.js";
@@ -390,6 +390,7 @@ export function resumirLacunasTask(
 export function resumirOperacional(
   resultado: Omit<ResultadoDrift, "comando" | "sucesso">,
   politicaPontuacao: PoliticaPontuacaoSemantica = resolverPoliticaPontuacaoSemantica(),
+  baseProjeto: string = process.cwd(),
 ): ResultadoDrift["resumo_operacional"] {
   const scoreMedio = resultado.tasks.length > 0
     ? Math.round(resultado.tasks.reduce((total, task) => total + task.scoreSemantico, 0) / resultado.tasks.length)
@@ -401,10 +402,18 @@ export function resumirOperacional(
       .filter((item) => item.status !== "materializado")
       .map((item) => `${item.task}:${item.alvo}:persistencia_${item.status}`),
   ])];
+  const migracoesHistoricas = [...new Set([
+    ...[...resultado.vinculos_validos, ...resultado.vinculos_quebrados]
+      .flatMap((vinculo) => vinculo.arquivo ? [vinculo.arquivo] : vinculo.tipo === "arquivo" ? [vinculo.valor] : []),
+    ...resultado.tasks.flatMap((task) => [...task.arquivosReferenciados, ...(task.arquivosAncoraHerdados ?? [])]),
+    ...resultado.persistencia_real.flatMap((item) => item.arquivos),
+  ].map((arquivo) => path.relative(baseProjeto, path.resolve(baseProjeto, arquivo.replace(/\\/g, "/"))).replace(/\\/g, "/"))
+    .filter((arquivo) => arquivo !== ".." && !arquivo.startsWith("../") && !path.isAbsolute(arquivo))
+    .filter(arquivoEhMigracaoHistoricaImutavel))].sort();
   const oQueTocar = [...new Set([
     ...resultado.tasks.flatMap((task) => task.arquivosProvaveisEditar),
     ...resultado.persistencia_real.flatMap((item) => [...item.arquivos, ...item.repositorios]),
-  ])].slice(0, 20);
+  ])].filter((arquivo) => !arquivoEhMigracaoHistoricaImutavel(arquivo)).slice(0, 20);
   const oQueValidar = [...new Set([
     ...resultado.tasks.flatMap((task) => task.checksSugeridos),
     ...resultado.persistencia_real
@@ -429,6 +438,12 @@ export function resumirOperacional(
   ];
 
   return {
+    ...(migracoesHistoricas.length > 0 ? { migracoesHistoricas: {
+      arquivos: migracoesHistoricas,
+      aplicacao: "nao_verificada" as const,
+      checksum: "nao_verificado" as const,
+      orientacao: ORIENTACAO_MIGRACOES_HISTORICAS,
+    } } : {}),
     scoreMedio,
     confiancaGeral: avaliacaoPontuacao.confiancaGeral,
     pontuacaoMinimaOperacional: avaliacaoPontuacao.pontuacaoMinimaOperacional,

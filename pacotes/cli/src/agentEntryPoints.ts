@@ -270,6 +270,8 @@ export function renderizarDocumentoAgentesPorCapacidade(agentContextPack: AgentC
     "points back to the applicable contract. The marker is not a substitute for",
     "validation, drift, impact, or finalization gates.",
     "",
+    "Historical migrations (including Prisma migrations/<timestamp>_<name>/migration.sql) retain their SQL bytes and contract links. Do not add headers, reformat SQL or remove a binding just to pass a gate. The path proves neither application nor checksum: check the project runbook and database migration history. Change behavior through a new migration and current schema/code bindings, preserving relevant historical references.",
+    "",
     "Generated Lua tests preserve the contract's failure shape. A case whose only",
     "expectation is `sucesso: falso` may terminate without an output, while a case",
     "that also declares observable output fields must return a structured failure",
@@ -542,6 +544,8 @@ Contract edit rule: \`.sema\` has its own size budget. Above ${LIMITE_AVISO_LINH
 
 Closing rule: the \`payload\` of \`sema drift --cache fresh --json\` must return \`sucesso:true\`. If it reports \`sucesso:false\`, \`vinculos_quebrados\`, \`rotas_divergentes\`, or \`impls_quebrados\`, the task is still blocked. Passing unit tests or a cache hit do not replace fresh green drift. \`vinculos_fora_do_escopo\` is informational: the file exists in the workspace outside the configured \`diretoriosCodigo\`, and each entry carries a \`diretorioSugerido\` to add to \`sema.config.json\`; it does not block closure. In 3.0.0, \`ok\` describes the CLI result path and never replaces a command-specific domain verdict.
 
+Historical migration rule: Historical migrations (including Prisma migrations/<timestamp>_<name>/migration.sql) retain their SQL bytes and contract links. Do not add headers, reformat SQL or remove a binding just to pass a gate. The path proves neither application nor checksum: check the project runbook and database migration history. Change behavior through a new migration and current schema/code bindings, preserving relevant historical references.
+
 Focused drift rule: file and module scopes plan their physical file set before cataloging. They never fall back to a whole-project walk when no safe anchor exists. All indexers and semantic-budget checks reuse the same in-memory source read; a global walk is reserved for explicit \`--escopo projeto\`. Code discovery is deferred until that plan exists, homonymous candidates fail as ambiguous, and configured contract origins or code roots resolving outside the workspace are rejected before enumeration. \`inspecionar\`, \`impacto\`, and \`renomear-semantico\` preserve the same directed boundary. Missing unambiguous local dependencies make coverage partial and block success. In Python, an unresolved \`name\` from \`from module import name\` is not itself a missing file after \`module\` resolves: it may be an exported symbol, while a real child module is still included whenever its file exists.
 
 Cache rule: a closure gate should use \`sema drift <contrato> --escopo modulo --cache fresh --json\`. \`--cache none\` executes the same analysis without persistent-cache I/O, while \`--cache cache\` may reuse only extraction data whose schema, workspace identity, Git HEAD, plan, configuration, contracts, member paths, and strong content digests all match. Cache objects are stored in the operating system's user-cache directory, never below the workspace. A hit is acceleration, not evidence: final links, diagnostics, score, and success are always recalculated. Corruption or an unavailable cache degrades to an in-memory calculation.
@@ -759,6 +763,8 @@ Spatial model and render mode are orthogonal: \`THREE_D + HEADLESS\` is valid, w
 - Do not create a Markdown report to pretend a gate ran.
 - Do not say drift passed when the unwrapped \`sema drift --cache fresh --json\` payload returned \`sucesso:false\`, a non-empty \`vinculos_quebrados\`, \`rotas_divergentes\`, or \`impls_quebrados\` list. \`vinculos_fora_do_escopo\` entries are informational scope hints, not broken links.
 - Do not declare a UI responsive without mobile/desktop proof; horizontal scroll at 390px blocks closure.
+
+Historical migration rule: Historical migrations (including Prisma migrations/<timestamp>_<name>/migration.sql) retain their SQL bytes and contract links. Do not add headers, reformat SQL or remove a binding just to pass a gate. The path proves neither application nor checksum: check the project runbook and database migration history. Change behavior through a new migration and current schema/code bindings, preserving relevant historical references.
 
 Governed code policy: keep the \`SEMA-GOVERNED\` marker, split large code by real responsibility, preserve contract links, and never treat a generated output directory as the final delivery.
 `;

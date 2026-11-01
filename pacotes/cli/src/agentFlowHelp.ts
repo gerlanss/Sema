@@ -1,5 +1,7 @@
 // SEMA-GOVERNED: sema.produto.cli_invocacao_publica.argumentos
 // Descrição: ajuda pequena por comando e um único fluxo IA baseado no perfil e no escopo persistente.
+import { ORIENTACAO_MIGRACOES_HISTORICAS } from "./driftOrcamento.js";
+
 export const FLUXO_IA = [
   "Sema para criar ou editar software, inclusive HTML/CSS/JavaScript simples.",
   "Primeira adoção: pergunte e aguarde aceite. Obtenha a janela realmente configurada; nunca deduza pelo modelo ou ofereça um padrão presumido.",
@@ -12,6 +14,7 @@ export const FLUXO_IA = [
   "Fechamento documental: sema finalizar-mudanca --mudanca-id <id> --doc-lida <doc1> --doc-lida <doc2> --json. Use só docs efetivamente lidas. Declaração não comprova compreensão nem substitui testes.",
   "Consumir JSON diretamente; não cortar linhas nem reserializar com pouca profundidade. Drift com ou sem --pacote: payload.status.success, payload.status.score e payload.counts. Sessão: payload.perfil.janelaTokens, payload.perfil.orcamentoTokens e payload.perfil.reservaSaidaTokens. TypeError ao acessar um campo não é erro de JSON.parse.",
   'Ao criar o contrato, planeje em cada task: impl { js: app.cadastrar } e vinculos { arquivo: "app.js" simbolo: app.cadastrar }. Confirme no código e no drift assim que implementar. HTML/CSS são arquivos vinculados no módulo, não impl JS. SEMA-GOVERNED não substitui o mapeamento; não exige ES modules.',
+  ORIENTACAO_MIGRACOES_HISTORICAS,
   "Enum declara valores diretamente: enum Filtro { todas, pendentes, concluidas }. Não aninhe valores { ... }. Corrija diagnósticos antes de usar contagens de uma análise inválida.",
   "Se protocolo/índice estiver desatualizado: sync-codex --json, depois retome a mesma mudança. Sema não concede autorização externa.",
 ].join("\n");

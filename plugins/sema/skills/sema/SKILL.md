@@ -62,6 +62,11 @@ Confirm the planned files and symbols with fresh drift once they exist.
 Link HTML/CSS as module files; they are not JavaScript implementations.
 `SEMA-GOVERNED` headers identify ownership but do not replace task mappings.
 Quote `arquivo` paths. Do not convert plain JavaScript to ES modules for Sema.
+Historical migrations, including Prisma `migrations/<timestamp>_<name>/migration.sql`,
+keep their SQL bytes and contract bindings. Never add headers, reformat SQL or remove
+bindings just to pass a gate. A filename does not prove application or checksum;
+consult the project's runbook and database history. Use a new migration for behavior
+changes and link current schema/code while preserving relevant historical references.
 
 `sema formatar` formats .sema contracts and `sema validar` validates those
 contracts. Neither adopts a project or proves that HTML, CSS, JavaScript or

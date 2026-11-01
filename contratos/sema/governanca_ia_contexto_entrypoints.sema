@@ -179,6 +179,8 @@ module sema.produto.governanca_ia.contexto.entrypoints {
       docs_sintaxe deve_ser exemplificar_listas_e_objetos_em_casos_de_teste
       sema_boot deve_ser orientar_retomada_factual_sem_reusar_conclusoes_da_compactacao
       sema_boot deve_ser orientar_status_counts_estaveis_e_perfil_aninhado_no_json
+      sema_boot deve_ser preservar_sql_historico_e_vinculos_sem_inferir_aplicacao
+      docs_fluxo_pratico deve_ser distinguir_codigo_editavel_de_historico_de_migracao
       agents_md deve_ser distinguir_consulta_none_de_drift_fresh
       sema_boot deve_ser distinguir_consulta_none_de_drift_fresh
       contexto_opcional deve_ser nao_repetir_governanca_de_entrada

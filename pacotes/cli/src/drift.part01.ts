@@ -28,7 +28,7 @@ import { extrairSimbolosLua } from "./lua-symbols.js";
 import { contarIndentacaoPython, extrairRotasFlaskDecoradas, normalizarCaminhoFlask } from "./python-http.js";
 import { extrairRotasRust, extrairSimbolosRust } from "./rust-http.js";
 import { extrairRotasTypeScriptHttp } from "./typescript-http.js";
-import { emitirDiagnosticosArquivosOrcamento } from "./driftOrcamento.js";
+import { emitirDiagnosticosArquivosOrcamento, type OrientacaoMigracoesHistoricas } from "./driftOrcamento.js";
 import { paraIdentificadorModulo } from "./drift.part04.js";
 import type { MetricasCatalogoDrift, ObservadorOperacaoDrift } from "./driftCatalogo.js";
 import type { CoberturaEscopoDrift, EstrategiaEscopoDrift } from "./driftEscopo.js";
@@ -249,6 +249,7 @@ export interface EstadoCacheDriftAplicado {
 }
 export interface RegistroImpactoSemanticoArquivo {
   arquivo: string;
+  preservarHistorico?: true;
   tipo: "contrato" | "persistencia" | "repositorio" | "rota" | "worker" | "ui" | "teste" | "codigo";
   prioridade: "alta" | "media" | "baixa";
   linhas: number[];
@@ -312,6 +313,7 @@ export interface ResultadoDrift {
   recursos_divergentes: RegistroRecursoDrift[];
   persistencia_real: RegistroPersistenciaRealDrift[];
   resumo_operacional: {
+    migracoesHistoricas?: OrientacaoMigracoesHistoricas;
     scoreMedio: number;
     confiancaGeral: NivelConfiancaSemantica;
     pontuacaoMinimaOperacional: number;

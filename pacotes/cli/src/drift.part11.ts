@@ -31,6 +31,7 @@ import { contarIndentacaoPython, extrairRotasFlaskDecoradas, normalizarCaminhoFl
 import { extrairRotasRust, extrairSimbolosRust } from "./rust-http.js";
 import { extrairRotasTypeScriptHttp } from "./typescript-http.js";
 import {
+  arquivoEhMigracaoHistoricaImutavel,
   emitirDiagnosticosArquivosOrcamento,
   type LeitorArquivosOrcamento,
   workspaceExigeCabecalhoCodigoGovernado,
@@ -498,7 +499,7 @@ export async function analisarDriftLegado(
       ...arquivosAncoraHerdados,
       ...resumo.candidatosImpl.map((candidato) => candidato.arquivo),
       ...resumoVinculos.arquivos,
-    ])].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    ])].filter((arquivo) => !arquivoEhMigracaoHistoricaImutavel(arquivo)).sort((a, b) => a.localeCompare(b, "pt-BR"));
     resumo.checksSugeridos = [...new Set([
       ...task.resumoAgente.checks,
       resumo.riscoOperacional !== "baixo" ? "revisar efeitos operacionais" : "",
@@ -770,6 +771,7 @@ export async function analisarDriftLegado(
   const resumoOperacional = resumirOperacional(
     payloadBase,
     resolverPoliticaPontuacaoSemantica(contexto.configCarregada?.config),
+    contexto.baseProjeto,
   );
   const diagnosticosPontuacao: DiagnosticoDrift[] = resumoOperacional.travasPontuacao.map((trava) => ({
     tipo: "pontuacao_semantica_insuficiente",

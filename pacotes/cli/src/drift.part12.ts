@@ -30,7 +30,7 @@ import { extrairSimbolosLua } from "./lua-symbols.js";
 import { contarIndentacaoPython, extrairRotasFlaskDecoradas, normalizarCaminhoFlask } from "./python-http.js";
 import { extrairRotasRust, extrairSimbolosRust } from "./rust-http.js";
 import { extrairRotasTypeScriptHttp } from "./typescript-http.js";
-import { emitirDiagnosticosArquivosOrcamento } from "./driftOrcamento.js";
+import { arquivoEhMigracaoHistoricaImutavel, emitirDiagnosticosArquivosOrcamento, ORIENTACAO_MIGRACOES_HISTORICAS } from "./driftOrcamento.js";
 
 import { paraIdentificadorModulo } from "./drift.part04.js";
 import { OpcoesDriftLegado, RegistroImpactoSemanticoArquivo, ResultadoImpactoSemantico, ResultadoRenomeacaoSemantica, SugestaoRenomeacaoSemantica, definirDiretoriosIgnoradosAtivos, obterDiretoriosIgnoradosAtivos, normalizarFragmentoArquivo, quebrarTermosEscopo, resolverDiretoriosIgnoradosAtivos, resolverOpcoesDrift } from "./drift.part01.js";
@@ -131,6 +131,7 @@ export function registrarArquivoImpactado(
   }
 
   mapa.set(arquivo, {
+    ...(arquivoEhMigracaoHistoricaImutavel(arquivo) ? { preservarHistorico: true as const } : {}),
     arquivo,
     tipo,
     prioridade: prioridadeArquivoImpacto(tipo),
@@ -491,6 +492,7 @@ export async function gerarMapaImpactoSemantico(
       persistenciaAfetada: [...persistenciaAfetada].sort((a, b) => a.localeCompare(b, "pt-BR")),
       arquivos: ordenarArquivosImpacto([...arquivosImpactados.values()]),
       ordemOperacional: [
+        ...(drift.resumo_operacional.migracoesHistoricas ? [ORIENTACAO_MIGRACOES_HISTORICAS] : []),
         "Atualizar contrato .sema e revisar garantias publicas primeiro.",
         "Ajustar persistencia e repositorios concretos antes de materializacao externa.",
         "Revisar rotas, workers e bridges depois que o contrato e o storage estiverem coerentes.",
@@ -529,6 +531,7 @@ export async function assistirRenomeacaoSemantica(
       arquivos: impacto.arquivos,
       sugestoes: [],
       ordemOperacional: [
+        ...impacto.ordemOperacional.filter((passo) => passo === ORIENTACAO_MIGRACOES_HISTORICAS),
         "Renomear primeiro no contrato .sema e nos campos publicos derivados.",
         "Ajustar repositorios, payloads e bridges que materializam o nome antigo.",
         "Rodar sema drift e revisar sugestoes restantes antes de fechar a troca.",
@@ -550,6 +553,7 @@ export async function assistirRenomeacaoSemantica(
   const sugestoes: SugestaoRenomeacaoSemantica[] = [];
   const baseProjetoReal = await realpath(path.resolve(contexto.baseProjeto));
   for (const arquivo of impacto.arquivos) {
+    if (arquivoEhMigracaoHistoricaImutavel(arquivo.arquivo)) continue;
     const codigo = await lerArquivoImpactoConfinado(
       contexto.baseProjeto,
       baseProjetoReal,
@@ -582,6 +586,7 @@ export async function assistirRenomeacaoSemantica(
     arquivos: impacto.arquivos,
     sugestoes,
     ordemOperacional: [
+      ...impacto.ordemOperacional.filter((passo) => passo === ORIENTACAO_MIGRACOES_HISTORICAS),
       "Renomear primeiro no contrato .sema e nos campos publicos derivados.",
       "Ajustar repositorios, payloads e bridges que materializam o nome antigo.",
       "Rodar sema drift e revisar sugestoes restantes antes de fechar a troca.",

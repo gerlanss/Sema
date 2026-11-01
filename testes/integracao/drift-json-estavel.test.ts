@@ -49,6 +49,8 @@ test("mesmo leitor de status/counts funciona nos dois formatos, em sucesso e fal
       assert.deepEqual(ler(completo.json), ler(compacto.json));
       assert.deepEqual(completo.json.payload.status, compacto.json.payload.status);
       assert.deepEqual(completo.json.payload.counts, compacto.json.payload.counts);
+      assert.equal(completo.json.payload.resumo_operacional.migracoesHistoricas, undefined);
+      assert.equal(compacto.json.payload.guidance.historicalMigrations, undefined);
       assert.equal(ler(completo.json).success, !quebrado);
       assert.equal(ler(completo.json).tasks, 1);
       // Os leitores anteriores continuam funcionando no JSON completo.

@@ -76,6 +76,8 @@ Generated or governed code should keep a short `SEMA-GOVERNED` marker that
 points back to the applicable contract. The marker is not a substitute for
 validation, drift, impact, or finalization gates.
 
+Historical migrations (including Prisma migrations/<timestamp>_<name>/migration.sql) retain their SQL bytes and contract links. Do not add headers, reformat SQL or remove a binding just to pass a gate. The path proves neither application nor checksum: check the project runbook and database migration history. Change behavior through a new migration and current schema/code bindings, preserving relevant historical references.
+
 Generated Lua tests preserve the contract's failure shape. A case whose only
 expectation is `sucesso: falso` may terminate without an output, while a case
 that also declares observable output fields must return a structured failure

@@ -1,6 +1,7 @@
 // SEMA-GOVERNED: sema.produto.governanca_ia.contexto.drift_pack
 // Descrição: transporta evidência de drift em formato compacto sem esconder travas ou transformar inferência em prova.
 import type { ResultadoDrift } from "./drift.part01.js";
+import { arquivoEhMigracaoHistoricaImutavel, type OrientacaoMigracoesHistoricas } from "./driftOrcamento.js";
 
 export type DriftPack = {
   schema: "sema.ai.drift-pack/v1";
@@ -47,6 +48,7 @@ export type DriftPack = {
     tasksWithoutImplementation: Array<Record<string, unknown>>;
   };
   guidance: {
+    historicalMigrations?: OrientacaoMigracoesHistoricas;
     touchFirst: string[];
     validate: string[];
     loose: string[];
@@ -142,9 +144,11 @@ export function criarDriftPack(resultado: ResultadoDrift, options: {
       tasksWithoutImplementation: tarefas,
     },
     guidance: {
+      ...(resultado.resumo_operacional.migracoesHistoricas
+        ? { historicalMigrations: resultado.resumo_operacional.migracoesHistoricas } : {}),
       touchFirst: [...new Set([...resultado.resumo_operacional.oQueTocar, ...resultado.tasks
         .filter((task) => !targetModule || task.modulo === targetModule)
-        .flatMap((task) => task.arquivosProvaveisEditar)])],
+        .flatMap((task) => task.arquivosProvaveisEditar)])].filter((arquivo) => !arquivoEhMigracaoHistoricaImutavel(arquivo)),
       validate: [...new Set([...resultado.resumo_operacional.oQueValidar, ...resultado.tasks
         .filter((task) => !targetModule || task.modulo === targetModule)
         .flatMap((task) => task.checksSugeridos)])],

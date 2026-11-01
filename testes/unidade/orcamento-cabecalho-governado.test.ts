@@ -156,6 +156,40 @@ test("migration historica generica nao vira monolito editavel", () => {
   assert.equal(validacao.severidade, "ok");
 });
 
+test("migration Prisma aninhada preserva os bytes do historico sem exigir cabecalho", () => {
+  const arquivo = "prisma/migrations/20260506003000_init/migration.sql";
+  const conteudo = "CREATE TABLE historico (id INTEGER);\n";
+  assert.equal(tipoArquivoOrcamento(arquivo), "migracao_historica");
+  assert.equal(tipoArquivoOrcamento(arquivo.replaceAll("/", "\\")), "migracao_historica");
+  assert.deepEqual(avaliarOrcamentoArquivo({
+    arquivo, conteudo, exigirCabecalhoCodigoGovernado: true,
+  }), []);
+  // Creation is still gated, but its failure must not instruct an edit to applied SQL.
+  const criacao = validarCabecalhoCodigoGovernado({ arquivo_codigo: arquivo, conteudo });
+  assert.equal(criacao.permitido, false);
+  assert.match(criacao.mensagem, /nova e não aplicada/);
+  assert.match(criacao.mensagem, /não acrescente cabeçalho/);
+  assert.match(criacao.mensagem, /apague vínculo só para passar/);
+  assert.match(validarArquivoTocado({ arquivo, linhas: 3000 }).mensagem, /não prova aplicação nem checksum/);
+});
+
+test("SQL comum e nomes parecidos com migration Prisma continuam governados", () => {
+  for (const arquivo of [
+    "prisma/migration.sql",
+    "prisma/migrations/migration.sql",
+    "prisma/migrations/init/migration.sql",
+    "prisma/migrations/20260506003000_init/seed.sql",
+    "prisma/migrations/20260506003000_init/subdir/migration.sql",
+    "prisma/migrations/20260506003000_init/migration.ts",
+    "src/20260506003000_init/migration.sql",
+  ]) {
+    assert.equal(tipoArquivoOrcamento(arquivo), "codigo", arquivo);
+    assert.ok(avaliarOrcamentoArquivo({
+      arquivo, conteudo: "SELECT 1;", exigirCabecalhoCodigoGovernado: true,
+    }).some((diagnostico) => diagnostico.tipo === "codigo_governado_sem_cabecalho"), arquivo);
+  }
+});
+
 test("artefato gerado acima de 2000 linhas nao aciona bloqueio de orcamento", () => {
   const conteudoGerado = Array.from({ length: 2100 }, (_, indice) => `export const valor${indice} = ${indice};`).join("\n");
   const diagnosticos = avaliarOrcamentoArquivo({

@@ -49,6 +49,7 @@ module sema.produto.governanca_ia.drift.mudancas {
       varrer_raiz_inteira_em_escopo_arquivo_ou_modulo
       aceitar_arquivo_fora_workspace_por_fallback
       expor_caminho_externo_no_mapa
+      apresentar_migracao_historica_como_edicao_recomendada
     }
     impl {
       ts: cli.src.drift.gerarMapaImpactoSemantico
@@ -135,6 +136,8 @@ module sema.produto.governanca_ia.drift.mudancas {
     forbidden {
       ler_arquivo_fora_workspace
       expor_conteudo_ou_caminho_externo_em_sugestao
+      sugerir_renomeacao_dentro_de_sql_historico
+      apagar_vinculo_historico_para_passar_gate
       varrer_raiz_inteira_em_escopo_arquivo_ou_modulo
     }
     impl {
