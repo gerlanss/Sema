@@ -7,10 +7,10 @@ the first proving ground, not the product boundary.
 
 ## Current Line
 
-- Version: `4.4.4`
+- Version: `5.0.0`
 - Package: `@semacode/cli`
 - Last updated: 2026-12-06
-- Reference commit: `47a2d6d`
+- Reference commit: `72785b4`
 - Support: `suporte@otimitare.com`
 - Public boundary: local CLI, absolute managed launcher, bundled global skill,
   optional repo marketplace,
@@ -32,6 +32,10 @@ Every public publication must pass:
 - `npm run release:verificar-drift`
 
 ## Maintenance Focus
+
+- Give actionable recovery guidance on denied Guard operations without expanding shell permissions.
+
+- Verify nested generated expectations in the supported Lua, PHP, C++ and C# cases, and preserve accurate test execution status.
 
 - In Codex, scope cross-workspace edits and closure evidence to each governed
   destination while preserving the client's native permissions.

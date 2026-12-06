@@ -67,7 +67,7 @@ export async function comandoGuardAgentes(operacao: string, args: string[], emJs
     const conhecida = erro instanceof Error && !("code" in erro) && !(erro instanceof SyntaxError);
     return emitir({
       sucesso: false,
-      mensagem: conhecida ? (erro as Error).message : "Sema não concluiu o gate. Confira o escopo, os arquivos e a política.",
+      mensagem: conhecida ? (erro as Error).message : "Sema não concluiu o gate. Próximo passo: confira o escopo e a política com leitura nativa. Se a validação continuar indisponível, informe o operador antes de repetir.",
     }, 1);
   }
 }

@@ -11,5 +11,5 @@ Use diretamente a CLI local na raiz do workspace. Sema governa; a IA executa.
 SEMA_INDEX.json e AGENT_CONTEXT_PACK.json são bases internas da CLI, sem leitura integral obrigatória. Expanda pelo contrato indicado; não carregue o projeto inteiro. Cache acelera, não é prova final.
 Falha do Sema, vínculo quebrado, rota divergente ou impl quebrada impedem conclusão. Score não substitui evidência. Sema não autoriza deploy, mensagens, dinheiro, segredos, destruição nem bypass de políticas.
 Use PT-BR com acentos quando esse for o idioma do usuário. Confirme escopo fora do workspace.
-No Windows, tente & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$HOME\.sema\bin\sema-managed.ps1" --version; em macOS/Linux, $HOME/.sema/bin/sema --version. Só então declare a CLI indisponível.
+No Windows, tente & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$HOME\.sema\bin\sema-managed.ps1" --version; em macOS/Linux, $HOME/.sema/bin/sema --version. Use esses fallbacks somente fora do shell protegido pelo Guard. Com o Guard ativo, chame sema diretamente; se sema não estiver no PATH do cliente, informe a falha de instalação em vez de tentar outro shell.
 <!-- sema:agent-entrypoint:end -->

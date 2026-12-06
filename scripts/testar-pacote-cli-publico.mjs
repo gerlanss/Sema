@@ -799,11 +799,34 @@ async function main() {
     );
     validarDriftComCache(driftCache, "cache", "cache");
 
-    const resumoSaida = executarComSaida(
+    // Exercise the packaged example independently of the checkout's context profile.
+    const workspaceResumo = path.join(sandbox, "resumo-direto");
+    await mkdir(workspaceResumo);
+    const contratoResumo = path.join(workspaceResumo, "calculadora.sema");
+    await writeFile(contratoResumo, await readFile(path.join(basePacote, "exemplos", "calculadora.sema")));
+    const opcoesResumo = { env: ambienteCacheIsolado(path.join(sandbox, "cache-resumo-isolado")) };
+    const resumoArgs = [semaBin, "resumo", contratoResumo, "--micro", "--json"];
+    const semPerfil = spawnSync(process.execPath, resumoArgs, {
+      cwd: workspaceResumo,
+      encoding: "utf8",
+      ...opcoesResumo,
+    });
+    const bloqueio = extrairPayloadResultadoCliV1(semPerfil.stdout, {
+      contexto: "resumo do contrato instalado sem perfil",
+      command: "resumo",
+      exitCode: 1,
+      kind: "DOMAIN_ERROR",
+    });
+    if (semPerfil.status !== 1 || bloqueio.status !== "configuracao_necessaria" || bloqueio.execucaoAutorizada !== false) {
+      throw new Error("The installed public CLI did not require an explicit context profile for resumo.");
+    }
+    executarComSaida(
       process.execPath,
-      [semaBin, "resumo", path.join(raiz, "exemplos", "calculadora.sema"), "--micro", "--json"],
-      sandbox,
+      [semaBin, "iniciar", "--janela-contexto", "1000000", "--template", "base"],
+      workspaceResumo,
+      opcoesResumo,
     );
+    const resumoSaida = executarComSaida(process.execPath, resumoArgs, workspaceResumo, opcoesResumo);
     const resumo = extrairPayloadResultadoCliV1(resumoSaida, {
       contexto: "resumo de contrato instalado",
       command: "resumo",

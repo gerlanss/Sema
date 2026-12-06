@@ -9,6 +9,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { executarHookCodex } from "../../pacotes/cli/src/agentGuard/codex.js";
 import { OpenCodeSema } from "../../pacotes/cli/src/agentGuard/opencode.js";
+import { apply as aplicarHarness } from "../../pacotes/cli/src/agentGuard/harness.js";
 import { avaliarEventoAgente } from "../../pacotes/cli/dist/agentGuard/runtime.js";
 
 const cli = fileURLToPath(new URL("../../pacotes/cli/dist/bin.js", import.meta.url));
@@ -92,7 +93,50 @@ test("native tool decisions require a scoped change, a real scaffold, and curren
   assert.equal((await shell("sema diagnosticos contratos/calculo.sema --json")).permitido, true);
   assert.equal((await shell("sema doctor")).permitido, true);
   assert.equal((await shell("sema verificar --help --json")).permitido, true);
-  assert.equal((await shell("node calculo.test.js")).permitido, false);
+  const shellGenerico = await shell("node calculo.test.js");
+  assert.equal(shellGenerico.permitido, false);
+  assert.match(shellGenerico.motivo, /Próximo passo:.*ferramenta nativa/u);
+  const harnessShell = (comando: string) => avaliarEventoAgente({
+    cliente: "harness", cwd, sessao: "proof", fase: "shell", comando,
+  });
+  const intencao = 'sessao "Mini-SaaS de reservas de barbearia em Rust (Axum + SQLite)" --janela-contexto 64000 --json';
+  const wrapper = await harnessShell('& "$env:SystemRoot/PowerShell.exe" -File "$HOME/.sema/bin/sema-managed.ps1" ' + intencao);
+  assert.equal(wrapper.permitido, false);
+  assert.match(wrapper.motivo, /Próximo passo:.*sema sessao/u);
+  assert.match(wrapper.motivo, /PATH do cliente/u);
+  assert.doesNotMatch(wrapper.motivo, /Mini-SaaS|ExecutionPolicy/u);
+  assert.equal((await harnessShell("sema " + intencao)).permitido, true);
+  assert.equal((await harnessShell("sema " + intencao + "; pwd")).permitido, false);
+  type ContextoHarness = Parameters<typeof aplicarHarness>[0];
+  type RespostaHarness = { kind: "allow" | "ask" | "cancel" } | { kind: "deny"; reason: string };
+  type HookHarness = (exec: { name: string; arguments: unknown; signal: AbortSignal;
+    agent?: { session: { header: { id: string } }; steer: () => unknown } },
+  next: () => Promise<RespostaHarness>) => Promise<RespostaHarness>;
+  const hooksHarness = new Map<string, HookHarness>();
+  const contextoHarness = {
+    tools: { guard: () => () => {} },
+    workingDirectory: { ensure: async () => cwd },
+    logger: { warn: () => {} },
+    on: (nome: string, callback: HookHarness) => { hooksHarness.set(nome, callback); },
+  } as ContextoHarness;
+  aplicarHarness(contextoHarness);
+  const pre = hooksHarness.get("tools/pre-execute");
+  assert.ok(pre);
+  const sessaoHarness = { session: { header: { id: "proof" } }, steer: () => {} };
+  const chamada = {
+    name: "pwsh", agent: sessaoHarness, signal: new AbortController().signal,
+  };
+  const negarWrapper = await pre({
+    ...chamada,
+    arguments: { command: '& "$env:SystemRoot/PowerShell.exe" -File "$HOME/.sema/bin/sema-managed.ps1" ' + intencao },
+  }, async () => { throw new Error("The blocked PowerShell operation must not reach the runner."); });
+  assert.equal(negarWrapper.kind, "deny");
+  if (negarWrapper.kind !== "deny") throw new Error("Expected Harness to return a tool denial.");
+  assert.match(negarWrapper.reason, /Próximo passo:.*sema sessao/u);
+  const aceitarDireto = await pre({
+    ...chamada, arguments: { command: "sema " + intencao },
+  }, async () => ({ kind: "allow" }));
+  assert.equal(aceitarDireto.kind, "allow");
   const hooksCarregados = await OpenCodeSema({ directory: cwd });
   await assert.rejects(() => hooksCarregados["tool.execute.before"](
     { tool: "edit", sessionID: "proof" }, { args: { filePath: alvo } },

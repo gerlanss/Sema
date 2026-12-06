@@ -223,7 +223,7 @@ export async function conferirDestinosAgente(origem: string, sessao: string): Pr
     if (!nome.endsWith(".json") || !SHA.test(nome.slice(0, -5))) continue;
     const base = await lerJsonSeguro(origem, pasta + "/" + nome);
     if (typeof base !== "string" || !path.isAbsolute(base) || hash(base) + ".json" !== nome) {
-      return falha("Registro de workspace de destino inválido.");
+      return falha("Registro de workspace de destino inválido. Próximo passo: informe ao operador a inconsistência do vínculo antes de fechar a mudança.");
     }
     const prefixo = "No workspace " + JSON.stringify(base) + ": ";
     const destino = await localizarPoliticaAgente(base);
@@ -440,7 +440,7 @@ export async function aprovarNavegadorAgente(base: string, sessao: string, mudan
 
 export async function decidirNavegadorAgente(base: string, sessao: string, entrada: unknown): Promise<DecisaoAgente> {
   try {
-    if (!sessao.startsWith("codex:")) return falha("CUA exige uma sessão Codex vinculada.");
+    if (!sessao.startsWith("codex:")) return falha("CUA exige uma sessão Codex vinculada. Próximo passo: vincule a mudança na sessão Codex e peça ao operador a concessão exata da chamada.");
     const { contexto } = await contextoConcessao(base, sessao);
     const { codigo, digest } = chamadaExata(entrada);
     if (codigo === "await cua.rewriteDocumentation()" || codigo === "await cua.rewriteDocumentation();") {
@@ -453,13 +453,13 @@ export async function decidirNavegadorAgente(base: string, sessao: string, entra
     if (!indice) return falha("Peça ao operador uma concessão para o payload exato desta chamada CUA.");
     const concessao = await carregarConcessao(base, contexto, indice.concessao);
     if (concessao.acao.tipo !== "navegador" || concessao.acao.digest !== digest) {
-      return falha("A concessão não corresponde à chamada CUA.");
+      return falha("A concessão não corresponde à chamada CUA. Próximo passo: peça ao operador uma nova concessão para a chamada exata; não reutilize a anterior.");
     }
     await consumirConcessao(base, concessao.id);
     return permite("Concessão do operador consumida para esta chamada CUA.");
   } catch (erro) {
     return falha(erro instanceof Error && !("code" in erro) && !(erro instanceof SyntaxError)
-      ? erro.message : "Autorização CUA indisponível.");
+      ? erro.message : "Autorização CUA indisponível. Próximo passo: confirme a sessão e peça ao operador para revisar a concessão exata; não repita a chamada até a revisão.");
   }
 }
 
@@ -906,7 +906,7 @@ export async function decidirOperacaoAgente(
 
   const destinos = normalizarEscopo(base, [...arquivos]);
   if (!destinos.length || destinos.some((a) => controladorReservado(a) || !mudanca.arquivosAlvo.includes(a))) {
-    return falha("Destino fora do escopo autorizado ou reservado ao controle do Sema.");
+    return falha("Destino fora do escopo autorizado ou reservado ao controle do Sema. Próximo passo: confira o arquivo via leitura nativa. Se estiver fora do vínculo, peça ao operador para aprovar o novo escopo; se for gerenciado, use o fluxo Sema correspondente.");
   }
   await validarDestinosEscritaWorkspace(base, destinos);
   const docs = await documentacaoConferida(base, mudanca);
