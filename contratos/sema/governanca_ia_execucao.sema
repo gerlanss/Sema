@@ -65,6 +65,7 @@ module sema.produto.governanca_ia.execucao {
     output {
       chamada_permitida: Booleano
       cobertura: Texto
+      motivo: Texto
     }
     forbidden {
       alterar_confianca_nativa_silenciosamente
@@ -93,6 +94,7 @@ module sema.produto.governanca_ia.execucao {
     }
     guarantees {
       chamada_permitida deve_ser falso quando decisao_de_escrita_nao_for_positiva
+      motivo deve_ser incluir_causa_e_proximo_passo_permitido quando_chamada_for_bloqueada
       cobertura deve_ser limitada_aos_eventos_confirmados
       cobertura deve_ser ativa_em_workspace_governado_com_hook_carregado
       cobertura deve_ser verificar_eventos_pretooluse_e_stop_do_claude_code

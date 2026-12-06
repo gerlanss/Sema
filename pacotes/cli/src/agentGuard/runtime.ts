@@ -50,6 +50,22 @@ const COMANDOS_SEMA = new Set([
   "descobrir", "diagnosticos", "doctor", "capabilities",
 ]);
 
+function orientarBloqueioShell(comando: string | undefined, destinoGovernado: boolean): string {
+  const motivo = "Sema bloqueou shell genérico.";
+  if (!destinoGovernado) {
+    return motivo + " Próximo passo: retorne ao workspace governado para rodar sema --version. "
+      + "Se a tarefa for em outra raiz, confirme o escopo com o operador.";
+  }
+  if (/sema-managed\.ps1|sema\.(?:cmd|ps1|exe)/iu.test(comando ?? "")) {
+    return motivo + ' O Guard não aceita launchers alternativos. Próximo passo: use o comando direto '
+      + 'sema sessao "descreva a tarefa" --json ou repita sua operação Sema sem o wrapper. '
+      + "Se sema não resolver no PATH do cliente, informe a falha de instalação ao operador; não troque de shell.";
+  }
+  return motivo + ' Próximo passo: para consultar o projeto, use a ferramenta nativa de leitura '
+    + 'ou sema sessao "descreva a tarefa" --json. Para testar uma mudança vinculada, use o fechamento do Guard. '
+    + "Se precisar de outra operação, peça a autorização específica ao operador.";
+}
+
 /**
  * A ferramenta de shell pode executar código arbitrário. Reconhece somente uma
  * invocação simples, com argumentos literais, da CLI controlada.
@@ -105,10 +121,10 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
       const externo = destinos.find((destino) => destino && destino.base !== workspace?.base);
       if (externo) {
         if (evento.cliente !== "codex" || !workspace) {
-          return { permitido: false, ativo: true, motivo: "A edição precisa partir de uma sessão no workspace protegido." };
+          return { permitido: false, ativo: true, motivo: "A edição precisa partir de uma sessão no workspace protegido. Próximo passo: abra a sessão nessa raiz, leia o contrato e vincule a mudança antes de editar." };
         }
         if (destinos.some((destino) => destino?.base !== externo.base)) {
-          return { permitido: false, ativo: true, motivo: "Separe as edições em uma chamada por workspace protegido." };
+          return { permitido: false, ativo: true, motivo: "O patch inclui mais de um workspace protegido. Próximo passo: separe as edições em uma chamada por workspace protegido e confira o vínculo de cada mudança." };
         }
         return await decidirOperacaoAgente(externo.base, sessao, "editar", arquivos, false,
           () => registrarDestinoAgente(workspace.base, sessao, externo.base));
@@ -122,7 +138,7 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
           permitido,
           ativo: true,
           motivo: permitido ? "Comando de leitura ou governança reconhecido."
-            : "Sema bloqueou shell genérico. Use leitura e edição nativas, ou os comandos do fluxo Sema.",
+            : orientarBloqueioShell(evento.comando, Boolean(destino)),
         };
       }
       return { permitido: true, ativo: false, motivo: "Nenhum workspace governado pelo Sema localizado." };
@@ -142,7 +158,7 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
     if (evento.fase === "ler") return { permitido: true, ativo: true, motivo: "Ferramenta de leitura conhecida." };
     if (evento.fase === "navegador") return decidirNavegadorAgente(workspace.base, sessao, evento.entradaNavegador);
     if (evento.fase === "desconhecido") {
-      return { permitido: false, ativo: true, motivo: "Sema não conseguiu comprovar o efeito dessa ferramenta." };
+      return { permitido: false, ativo: true, motivo: "Sema não conseguiu comprovar o efeito dessa ferramenta. Próximo passo: use uma ferramenta nativa reconhecida para ler o alvo. Se a operação ainda for necessária, peça autorização específica ao operador; não tente por outro shell." };
     }
     const decisao = await decidirOperacaoAgente(workspace.base, sessao, evento.fase, arquivos, evento.cliente === "harness");
     if (evento.fase === "finalizar" && evento.cliente === "codex" && decisao.permitido) {
@@ -150,6 +166,6 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
     }
     return decisao;
   } catch {
-    return { permitido: false, ativo: true, motivo: "Sema não pôde determinar autorização para a operação." };
+    return { permitido: false, ativo: true, motivo: "Sema não pôde determinar autorização para a operação. Próximo passo: confira a raiz da sessão com sema --version e sema doctor; se a avaliação continuar indisponível, informe ao operador e não repita a operação." };
   }
 }

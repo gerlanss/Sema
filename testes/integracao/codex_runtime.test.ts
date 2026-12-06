@@ -231,12 +231,14 @@ test("sincronização mantém somente o entrypoint oficial do Codex", async () =
       ["SEMA_SMALL_MODEL.md", smallModel],
     ] as const) {
       const fallback = conteudo.indexOf("sema-managed.ps1");
-      const indisponivel = conteudo.indexOf("Só então", fallback);
+      const limiteFallback = conteudo.indexOf("somente fora do shell protegido pelo Guard", fallback);
       assert.notEqual(fallback, -1, `${referencia} não documenta o launcher global de fallback`);
       assert.match(conteudo, /\$env:SystemRoot\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe/u,
         `${referencia} não usa o PowerShell absoluto do sistema`);
       assert.match(conteudo, /-ExecutionPolicy Bypass/u, `${referencia} não torna o fallback executável`);
-      assert.ok(indisponivel > fallback, `${referencia} declara indisponibilidade antes de tentar o fallback`);
+      assert.ok(limiteFallback > fallback, `${referencia} precisa limitar o fallback aos terminais sem Guard`);
+      assert.match(conteudo, /Com o Guard ativo, chame sema diretamente/u,
+        `${referencia} precisa ensinar a invocação que o Guard admite`);
     }
     const skill = aiIntegration.indexOf("The official Sema skill");
     const autorizacaoAdocao = aiIntegration.indexOf("explicit project-adoption authorization", skill);

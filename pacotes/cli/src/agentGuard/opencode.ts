@@ -120,7 +120,7 @@ export async function OpenCodeSema(
       try {
         decisao = await avaliar({ cwd: directory, sessao: sessionID, tool, args: output.args });
       } catch {
-        throw new Error("Sema: avaliação da operação indisponível.");
+        throw new Error("Sema: avaliação da operação indisponível. Próximo passo: confira a instalação do Guard do OpenCode e informe ao operador se o hook não responder; não repita a operação.");
       }
       if (decisao.permitido !== true) throw new Error("Sema: " + decisao.motivo);
     },
@@ -134,7 +134,7 @@ export async function OpenCodeSema(
         const decisao = await avaliar({ cwd: directory, sessao: sessionID });
         if (decisao.ativo) output.system.push("Sema: " + decisao.motivo);
       } catch {
-        output.system.push("Sema: avaliação da governança indisponível.");
+        output.system.push("Sema: avaliação da governança indisponível. Próximo passo: confira a instalação do Guard do OpenCode antes de editar.");
       }
     },
   };

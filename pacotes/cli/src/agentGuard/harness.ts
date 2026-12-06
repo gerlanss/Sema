@@ -94,7 +94,7 @@ export function apply(ctx: ContextoHarness): void {
     autorizacoes.delete(exec);
     if (autorizada && autorizada.name === exec.name && autorizada.arguments === exec.arguments
       && autorizada.agent === exec.agent) return undefined;
-    return "Sema: falta uma decisão positiva para esta operação.";
+    return "Sema: falta uma decisão positiva para esta operação. Próximo passo: retome a tarefa na sessão ativa do Harness. Se a decisão continuar ausente, informe ao operador antes de tentar de novo.";
   });
 
   ctx.on("tools/pre-execute", async (exec, next) => {
@@ -108,7 +108,7 @@ export function apply(ctx: ContextoHarness): void {
       execucao.signal.throwIfAborted();
       if (execucao.agent === undefined) {
         if (reconhecerOperacao(execucao, process.cwd()).fase !== "ler") {
-          return { kind: "deny", reason: "Sema: operação sem sessão do agente." };
+          return { kind: "deny", reason: "Sema: operação sem sessão do agente. Próximo passo: abra uma sessão do Harness na raiz governada antes de chamar a ferramenta." };
         }
       } else {
         const cwd = await ctx.workingDirectory.ensure(execucao.agent, execucao.signal);
@@ -124,7 +124,7 @@ export function apply(ctx: ContextoHarness): void {
       autorizacoes.set(exec, execucao);
     } catch {
       if (execucao.signal.aborted) return { kind: "cancel" };
-      return { kind: "deny", reason: "Sema: avaliação da operação indisponível." };
+      return { kind: "deny", reason: "Sema: avaliação da operação indisponível. Próximo passo: confira o workspace e a instalação do Guard no cliente. Se a falha persistir, informe ao operador; não repita a operação." };
     }
     return next();
   }, { prepend: true });

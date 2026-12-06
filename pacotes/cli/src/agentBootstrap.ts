@@ -3,7 +3,7 @@
 import { ORIENTACAO_MIGRACOES_HISTORICAS } from "./driftOrcamento.js";
 import type { AgentContextPack } from "./agentContextTipos.js";
 
-const FALLBACK = 'No Windows, tente & "$env:SystemRoot\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$HOME\\.sema\\bin\\sema-managed.ps1" --version; em macOS/Linux, $HOME/.sema/bin/sema --version. Só então declare a CLI indisponível.';
+const FALLBACK = 'No Windows, tente & "$env:SystemRoot\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$HOME\\.sema\\bin\\sema-managed.ps1" --version; em macOS/Linux, $HOME/.sema/bin/sema --version. Use esses fallbacks somente fora do shell protegido pelo Guard. Com o Guard ativo, chame sema diretamente; se sema não estiver no PATH do cliente, informe a falha de instalação em vez de tentar outro shell.';
 
 export function renderizarInstrucaoCodexSema(_pack: AgentContextPack): string {
   return `# Sema para Codex

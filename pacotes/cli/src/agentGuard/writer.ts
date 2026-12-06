@@ -16,7 +16,7 @@ export async function lerPropostaAgente(): Promise<string> {
   for await (const parte of process.stdin) {
     const bytes = Buffer.isBuffer(parte) ? parte : Buffer.from(parte as string);
     tamanho += bytes.length;
-    if (tamanho > LIMITE) throw new Error("Proposta maior que 256 KiB.");
+    if (tamanho > LIMITE) throw new Error("Proposta maior que 256 KiB. Próximo passo: reduza a proposta a uma alteração menor antes de reenviar.");
     partes.push(bytes);
   }
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Buffer.concat(partes));
@@ -35,7 +35,7 @@ export async function gravarComGuardaAgente(
   const lock = ".sema/agentes/escrita-" + digest(process.platform === "win32" ? relativo!.toLowerCase() : relativo!);
   const recibo = randomUUID();
   const reserva = await escreverArquivoWorkspaceSeguro(base, lock, recibo);
-  if (reserva.status !== "criado") throw new Error("Outra escrita está reservada para esse destino.");
+  if (reserva.status !== "criado") throw new Error("Outra escrita está reservada para esse destino. Próximo passo: aguarde a escrita em andamento e releia o arquivo; não remova a reserva.");
   const guarda = await lstat(reserva.caminho, { bigint: true });
   try {
     const decisao = await decidirOperacaoAgente(base, sessao, "editar", [relativo!]);
