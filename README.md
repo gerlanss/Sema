@@ -276,8 +276,9 @@ loads the hooks, Sema enforces the workflow by default in workspaces with
 `sema guard vincular` checks required readings, validation, drift and impact.
 It generates a scaffold for each declared target before editing. Use `--alvo`
 to choose the technology for the change. `sema guard fechar` runs the applicable
-project build and tests. Node build and test scripts, Cargo and pytest run
-without registering a runner. An operator can configure a custom runner with
+project build and tests. Node build and test scripts, linked Node tests, Cargo and pytest run without
+registering a runner. Closing reports evidence by target. A selected executable
+target without test evidence stays pending. An operator can configure a custom runner with
 `sema guard agentes-on --teste <json-array> --json`.
 [Full agent setup and verification workflow](./docs/cli.md#agent-enforcement)
 

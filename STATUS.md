@@ -7,10 +7,10 @@ the first proving ground, not the product boundary.
 
 ## Current Line
 
-- Version: `4.4.1`
+- Version: `4.4.2`
 - Package: `@semacode/cli`
 - Last updated: 2026-12-06
-- Reference commit: `78380ff`
+- Reference commit: `539f3db`
 - Support: `suporte@otimitare.com`
 - Public boundary: local CLI, absolute managed launcher, bundled global skill,
   optional repo marketplace,

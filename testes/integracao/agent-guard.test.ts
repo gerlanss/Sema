@@ -361,3 +361,176 @@ test("OpenCode admits scoped tools and Guard runs the Node build and test withou
   aprovado("guard", "fechar", "--sessao", "codex:node");
   assert.deepEqual(await stop(), {});
 });
+
+test("mixed targets require coverage and Codex operator grants are exact and single-use", async (t) => {
+  const python = spawnSync("python", ["-m", "pytest", "--version"], { windowsHide: true, timeout: 10_000 });
+  if (python.status !== 0) {
+    t.skip("Python com pytest indisponível");
+    return;
+  }
+  const tmp = path.resolve(".tmp");
+  await mkdir(tmp, { recursive: true });
+  const cwd = await mkdtemp(path.join(tmp, "agent-concessoes-"));
+  t.after(() => rm(cwd, { recursive: true, force: true, maxRetries: 5 }));
+  for (const pasta of ["contratos", "tests", "work"]) await mkdir(path.join(cwd, pasta));
+  await writeFile(path.join(cwd, "AGENTS.md"), orientacaoAgente);
+  await writeFile(path.join(cwd, "README.md"), "# Reports\nThe calculation returns a report value used by the test suite.\nRun the tests to verify the application before closing a change.\n");
+  await writeFile(path.join(cwd, "sema.config.json"), JSON.stringify({
+    origens: ["contratos"], diretoriosCodigo: ["."], alvos: ["python", "javascript"], framework: "base",
+  }));
+  const fonte = path.join(cwd, contrato);
+  const contratoCom = (vinculos: string) => contratoCalculo.replace("  task somar {", "  vinculos { " + vinculos + " }\n  task somar {");
+  await writeFile(fonte, contratoCalculo);
+  await writeFile(path.join(cwd, alvo), origem);
+  await writeFile(path.join(cwd, "tests/test_report.py"), "def test_report():\n    assert True\n");
+  await writeFile(path.join(cwd, "tests/goals.test.cjs"), "require('node:test').test('goals', () => {});\n");
+  await writeFile(path.join(cwd, "tests/yoy.test.cjs"), "require('node:test').test('yoy', () => require('node:fs').writeFileSync('yoy-ran', 'ok'));\n");
+  const script = path.join(cwd, "work/release.py");
+  const dependencia = path.join(cwd, "work/dependencia.txt");
+  const resumoAudit = {
+    baseline_files: 2, package: ["work/report.py"], new_file: "work/report.py",
+    dependencies_checked: 1, preserved_installed: ["work/keep.py"],
+    installer_for_full_install: "ops/install_dashboard.sh",
+  };
+  await writeFile(script, [
+    "import sys",
+    "from pathlib import Path",
+    "if Path('falhar-release').exists():",
+    "    raise LookupError('mensagem interna de teste')",
+    "Path('fase-executada').write_text(sys.argv[1], encoding='utf-8')",
+    "if sys.argv[1] == 'audit':",
+    "    print(" + JSON.stringify(JSON.stringify({ ...resumoAudit, env: "valor interno de teste" })) + ")",
+    "",
+  ].join("\n"));
+  await writeFile(dependencia, "revisao inicial\n");
+
+  function chamar(...args: string[]) {
+    const r = spawnSync(process.execPath, [cli, ...args, "--json"], {
+      cwd, encoding: "utf8", windowsHide: true, timeout: 150_000,
+    });
+    assert.ifError(r.error);
+    return JSON.parse(r.stdout);
+  }
+  function aprovado(...args: string[]) {
+    const r = chamar(...args);
+    assert.equal(r.ok, true, JSON.stringify(r.payload));
+    return r.payload;
+  }
+  const sessao = "codex:concessoes";
+  const docs = aprovado("docs-impacto", "--intencao", "Verify report runner coverage and one-time local fixture",
+    "--arquivo", contrato, "--arquivo", alvo);
+  const declararLeituras = () => aprovado(...docs.proximasChamadas.finalizar.slice(0, -1));
+  const vincular = (...mais: string[]) => aprovado("guard", "vincular", "--sessao", sessao,
+    "--mudanca-id", docs.mudancaId, "--alvo", "python", "--alvo", "javascript", ...mais);
+  const fechar = () => chamar("guard", "fechar", "--sessao", sessao);
+  const estado = (r: ReturnType<typeof chamar>, linguagem: string) =>
+    r.payload.cobertura.find((item: { alvo: string }) => item.alvo === linguagem)?.estado;
+  const hook = (tool_name: string, tool_input: object) => executarHookCodex({
+    hook_event_name: "PreToolUse", cwd, session_id: "concessoes", tool_name, tool_input,
+  });
+  const cua = (code: string, title?: string) => hook("mcp__cua_repl__js", title === undefined ? { code } : { code, title });
+  const negada = async (prova: Promise<object>) => assert.match(JSON.stringify(await prova), /"permissionDecision":"deny"/u);
+
+  await negada(cua("await cua.rewriteDocumentation()"));
+  declararLeituras();
+  vincular();
+  const parcial = fechar();
+  assert.equal(parcial.ok, false, JSON.stringify(parcial.payload));
+  assert.equal(estado(parcial, "python"), "testado", JSON.stringify(parcial.payload));
+  assert.equal(estado(parcial, "javascript"), "sem_runner");
+  assert.ok(parcial.payload.testes.some((nome: string) => nome.includes("pytest")));
+  const registro = path.join(cwd, ".sema/agentes", createHash("sha256").update(sessao).digest("hex") + ".json");
+  const reciboParcial = JSON.parse(await readFile(registro, "utf8"));
+  assert.equal(reciboParcial.fechamento, undefined);
+  assert.deepEqual(reciboParcial.cobertura, parcial.payload.cobertura);
+
+  await writeFile(fonte, contratoCom('arquivo: "tests/goals.test.cjs"'));
+  declararLeituras();
+  assert.deepEqual(vincular().testesNode, ["tests/goals.test.cjs"]);
+  const goals = path.join(cwd, "tests/goals.test.cjs");
+  await writeFile(goals, "require('node:test').test('goals regression', () => { throw new Error('fixture failure'); });\n");
+  const falhaNode = fechar();
+  assert.equal(falhaNode.ok, false, JSON.stringify(falhaNode.payload));
+  assert.equal(estado(falhaNode, "javascript"), "falhou");
+  assert.equal(estado(falhaNode, "python"), "nao_executado");
+  assert.match(falhaNode.payload.mensagem, /not ok 1 - goals regression/u);
+  assert.ok(falhaNode.payload.mensagem.includes("sema guard fechar --sessao " + sessao + " --json"));
+  assert.equal(JSON.parse(await readFile(registro, "utf8")).fechamento, undefined);
+  await writeFile(goals, "require('node:test').test('goals', () => {});\n");
+  const porContrato = fechar();
+  assert.equal(porContrato.ok, true, JSON.stringify(porContrato.payload));
+  assert.equal(estado(porContrato, "javascript"), "testado");
+  assert.ok(porContrato.payload.testes.includes("node --test"));
+  await assert.rejects(readFile(path.join(cwd, "yoy-ran")), { code: "ENOENT" });
+  assert.deepEqual(vincular("--teste-node", "tests/yoy.test.cjs").testesNode, ["tests/goals.test.cjs", "tests/yoy.test.cjs"]);
+  const completo = fechar();
+  assert.equal(completo.ok, true, JSON.stringify(completo.payload));
+  assert.equal(estado(completo, "python"), "testado");
+  assert.equal(estado(completo, "javascript"), "testado");
+  assert.equal(await readFile(path.join(cwd, "yoy-ran"), "utf8"), "ok");
+
+  await negada(cua("await cua.getState()"));
+  await negada(cua("await cua.rewriteDocumentation(); await cua.getState()"));
+  await writeFile(path.join(cwd, "primeira-cua.json"), JSON.stringify({ code: "await cua.getState()" }));
+  aprovado("guard", "aprovar-navegador", "--sessao", sessao, "--mudanca-id", docs.mudancaId,
+    "--artefato-arquivo", "primeira-cua.json");
+  assert.deepEqual(await cua("await cua.getState()"), {});
+  await negada(cua("await cua.getState()"));
+  assert.deepEqual(await cua("await cua.rewriteDocumentation()"), {});
+  await negada(cua("await cua.getState()"));
+  const consulta = "await tab.playwright.domSnapshot()";
+  await negada(cua(consulta, "Checking report"));
+  await writeFile(path.join(cwd, "chamada.json"), JSON.stringify({ code: consulta, title: "Checking report" }));
+  const aprovar = "sema guard aprovar-navegador --sessao " + sessao + " --mudanca-id " + docs.mudancaId
+    + " --artefato-arquivo chamada.json --json";
+  await negada(hook("exec_command", { command: aprovar }));
+  aprovado("guard", "aprovar-navegador", "--sessao", sessao, "--mudanca-id", docs.mudancaId,
+    "--artefato-arquivo", "chamada.json");
+  await negada(cua(consulta, "Different title"));
+  const concorrentes = await Promise.all([cua(consulta, "Checking report"), cua(consulta, "Checking report")]);
+  assert.equal(concorrentes.filter((r) => Object.keys(r).length === 0).length, 1);
+  await negada(cua(consulta, "Checking report"));
+
+  const argumentosAprovacao = (fase: string, sessaoDaConcessao = sessao) => ["guard", "aprovar-release", "--sessao", sessaoDaConcessao,
+    "--mudanca-id", docs.mudancaId, "--arquivo", "work/release.py", "--fase", fase, "--dependencia", "work/dependencia.txt"];
+  await negada(hook("exec_command", { command: "sema " + argumentosAprovacao("audit").join(" ") + " --json" }));
+  assert.match(chamar(...argumentosAprovacao("audit", "codex:sem-vinculo")).payload.mensagem, /Vincule a mudança/u);
+  const { concessao: audit } = aprovado(...argumentosAprovacao("audit"));
+  const executar = (id: string) => ["guard", "executar-release", "--sessao", sessao, "--concessao", id];
+  const arquivoConcessao = (id: string) => path.join(cwd, ".sema/agentes/concessoes", id + ".json");
+  const reciboAudit = JSON.parse(await readFile(arquivoConcessao(audit), "utf8"));
+  assert.ok(path.isAbsolute(reciboAudit.acao.python));
+  assert.equal(reciboAudit.acao.pythonHash, createHash("sha256").update(await readFile(reciboAudit.acao.python)).digest("hex"));
+  assert.equal(chamar(...executar(audit), "--fase", "publish").ok, false);
+  assert.deepEqual(await hook("exec_command", { command: "sema " + executar(audit).join(" ") + " --json" }), {});
+  const relatorioAudit = aprovado(...executar(audit));
+  assert.equal(relatorioAudit.fase, "audit");
+  assert.equal(relatorioAudit.concessao, audit);
+  assert.deepEqual(relatorioAudit.auditoria, resumoAudit);
+  assert.equal(await readFile(path.join(cwd, "fase-executada"), "utf8"), "audit");
+  assert.match(chamar(...executar(audit)).payload.mensagem, /já consumida/u);
+
+  const { concessao: interpretadorAlterado } = aprovado(...argumentosAprovacao("verify"));
+  const reciboVerify = JSON.parse(await readFile(arquivoConcessao(interpretadorAlterado), "utf8"));
+  reciboVerify.acao.pythonHash = "0".repeat(64);
+  await writeFile(arquivoConcessao(interpretadorAlterado), JSON.stringify(reciboVerify));
+  assert.match(chamar(...executar(interpretadorAlterado)).payload.mensagem, /executável Python aprovado mudou/u);
+  assert.equal(await readFile(path.join(cwd, "fase-executada"), "utf8"), "audit");
+
+  const { concessao: verify } = aprovado(...argumentosAprovacao("verify"));
+  await writeFile(dependencia, "revisao modificada\n");
+  assert.match(chamar(...executar(verify)).payload.mensagem, /dependência mudou/u);
+  const { concessao: novoVerify } = aprovado(...argumentosAprovacao("verify"));
+  assert.equal(aprovado(...executar(novoVerify)).fase, "verify");
+  await writeFile(path.join(cwd, "falhar-release"), "");
+  const { concessao: falhaVerify } = aprovado(...argumentosAprovacao("verify"));
+  const falhaRelease = chamar(...executar(falhaVerify));
+  assert.equal(falhaRelease.ok, false);
+  assert.match(falhaRelease.payload.mensagem, /código 1, LookupError/u);
+  assert.doesNotMatch(JSON.stringify(falhaRelease.payload), /mensagem interna de teste/u);
+  assert.match(chamar(...executar(falhaVerify)).payload.mensagem, /já consumida/u);
+  const { concessao: publish } = aprovado(...argumentosAprovacao("publish"));
+  await writeFile(script, (await readFile(script, "utf8")) + "# arquivo alterado\n");
+  assert.match(chamar(...executar(publish)).payload.mensagem, /script ou uma dependência mudou/u);
+  assert.equal(await readFile(path.join(cwd, "fase-executada"), "utf8"), "verify");
+});

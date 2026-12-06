@@ -181,7 +181,10 @@ configuration and trust status separately from verified enforcement.
 Once the client loads the hook, enforcement applies automatically in each
 workspace with a Sema configuration. The Guard selects build and test steps
 for the bound technologies. Node uses the root package scripts, Rust runs
-`cargo test`, and Python runs pytest. Python projects with a root `tests`
+`cargo test`, and Python runs pytest. If a Node project has no test script,
+the Guard can run literal `*.test.js`, `*.test.cjs` and `*.test.mjs` files linked
+to the contract or selected with repeatable `--teste-node` flags at binding time.
+Python projects with a root `tests`
 directory and no pytest configuration use that directory by default.
 
 A missing runner or failed step leaves the change pending. An operator can
@@ -200,10 +203,31 @@ Repeat `--alvo` for each selected technology, or use technologies declared in
 generation for the affected contracts and selected targets. The scaffold stays
 under the managed state directory. Native edits have to match the bound files.
 The finish gate verifies documentation, fresh drift and the applicable build
-and tests. It binds successful evidence to the current scoped files. The shell
-hook accepts supported literal read and governance commands inside an active
+and tests. It reports each target as tested, failed, not run or missing a
+runner. A missing test for an explicitly selected executable target keeps the
+change pending. Successful evidence is tied to the current scoped files. The
+shell hook accepts supported literal read and governance commands inside an active
 workspace. After a `Stop` continuation in Codex, a still-pending change is
 reported without starting another continuation in the same turn.
+
+From the workspace root, the operator can grant one exact CUA call in an active
+Codex session using a JSON file with the call's `code`, `title` and `timeout_ms`
+fields. The hook checks the call against the grant and consumes it on use.
+The literal CUA documentation query is available to a bound session.
+
+    sema guard aprovar-navegador --sessao <id> --mudanca-id <change-id> --artefato-arquivo <call.json> --json
+
+The operator approves each release phase independently. Bind the relative path
+of `release.py`, its reviewed dependencies and the exact phase. The Guard pins
+those inputs and the Python executable. An agent can execute only the phase
+identified by the single-use grant. The `audit` result includes its filtered
+package summary.
+
+    sema guard aprovar-release --sessao <id> --mudanca-id <change-id> --fase audit --arquivo <release.py> --dependencia <reviewed-file> --json
+    sema guard executar-release --sessao <id> --concessao <grant-id> --json
+
+Repeat `--dependencia` for each reviewed dependency. Approve `verify` and
+`publish` independently when required.
 
 Claude Code uses `SessionStart`, `PreToolUse` and `Stop` in user settings.
 The installer preserves existing settings and hooks. Open a new Claude Code

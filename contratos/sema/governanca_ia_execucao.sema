@@ -13,6 +13,7 @@ module sema.produto.governanca_ia.execucao {
     output {
       permitido: Booleano
       motivo: Texto
+      cobertura: Lista<Texto>
     }
     rules {
       sessao deve_ser vinculada_a_mudanca_do_workspace
@@ -30,6 +31,9 @@ module sema.produto.governanca_ia.execucao {
       liberar_edicao_apos_falha_de_compilacao_em_alvo_com_gerador
       executar_comando_arbitrario_de_shell_para_build_ou_teste
       fechar_mudanca_node_com_build_declarado_reprovado
+      gravar_recibo_com_alvo_executavel_selecionado_sem_teste
+      reutilizar_recibo_de_fechamento_sem_cobertura_por_alvo
+      executar_teste_node_fora_do_workspace_ou_ausente_do_vinculo
     }
     impl {
       ts: cli.src.agent_guard.decision.decidirOperacaoAgente
@@ -49,6 +53,7 @@ module sema.produto.governanca_ia.execucao {
       permitido deve_ser falso quando o_runner_do_projeto_falhar
       motivo deve_ser informar_correcao_e_comando_para_repetir quando o_runner_do_projeto_falhar
       permitido deve_ser avaliado_apos_scripts_de_build_e_teste_no_workspace_node
+      cobertura deve_ser distinguir_alvo_testado_falhou_nao_executado_ou_sem_runner
     }
   }
 
@@ -65,6 +70,10 @@ module sema.produto.governanca_ia.execucao {
       alterar_confianca_nativa_silenciosamente
       relatar_bloqueio_ativo_sem_prova_do_cliente
       repetir_retomada_de_stop_do_codex_no_mesmo_turno
+      permitir_consulta_cua_com_codigo_fora_da_forma_literal_sem_concessao
+      conceder_operacao_por_ferramenta_controlada_pelo_agente
+      reutilizar_concessao_de_navegador_ou_release
+      executar_release_sem_concessao_da_fase_exata_e_hashes_dos_arquivos
       relatar_interceptacao_nativa_bionic_sem_interface_publica
     }
     impl {
@@ -84,6 +93,7 @@ module sema.produto.governanca_ia.execucao {
       cobertura deve_ser limitada_aos_eventos_confirmados
       cobertura deve_ser ativa_em_workspace_governado_com_hook_carregado
       cobertura deve_ser verificar_eventos_pretooluse_e_stop_do_claude_code
+      chamada_permitida deve_ser avaliada_apos_confirmar_vinculo_e_consumir_concessao_exata quando_operacao_depender_de_concessao
     }
   }
 

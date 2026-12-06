@@ -2,16 +2,17 @@
 // Descrição: Traduz chamadas nativas em decisões de governança.
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import { decidirOperacaoAgente, localizarPoliticaAgente, orientarFechamentoAgente, type DecisaoAgente } from "./decision.js";
+import { decidirNavegadorAgente, decidirOperacaoAgente, localizarPoliticaAgente, orientarFechamentoAgente, type DecisaoAgente } from "./decision.js";
 import { validarSintaxeInvocacaoPublica } from "../cliGrammar.js";
 
 export interface EventoAgente {
   cliente: "claude" | "codex" | "opencode" | "harness";
   cwd: string;
   sessao: string;
-  fase: "inicio" | "ler" | "shell" | "editar" | "finalizar" | "desconhecido";
+  fase: "inicio" | "ler" | "shell" | "editar" | "finalizar" | "navegador" | "desconhecido";
   arquivos?: readonly string[];
   comando?: string;
+  entradaNavegador?: unknown;
 }
 
 /** O formato de apply_patch usa cabeçalhos separados para origem e destino. */
@@ -63,7 +64,7 @@ function comandoSemaPermitido(comando: string, sessao: string): boolean {
   if (sub === "--version") return args.length === 2;
   if (args.some((arg) => /^(?:--force|--criar-ausentes|--saida|-s)(?:=|$)/u.test(arg))) return false;
   if (sub === "guard") {
-    return (operacao === "vincular" || operacao === "fechar")
+    return (operacao === "vincular" || operacao === "fechar" || operacao === "executar-release")
       && args[args.indexOf("--sessao") + 1] === sessao
       && validarSintaxeInvocacaoPublica(args.slice(1)).dispatchPermitido;
   }
@@ -111,6 +112,7 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
       };
     }
     if (evento.fase === "ler") return { permitido: true, ativo: true, motivo: "Ferramenta de leitura conhecida." };
+    if (evento.fase === "navegador") return decidirNavegadorAgente(workspace.base, sessao, evento.entradaNavegador);
     if (evento.fase === "shell") {
       const permitido = evento.comando !== undefined && comandoSemaPermitido(evento.comando, sessao);
       return {

@@ -48,7 +48,7 @@ async function comandoGuard(
   emJson: boolean,
 ): Promise<number> {
   const operacao = posicionais[0];
-  if (operacao === "agentes-on" || operacao === "vincular" || operacao === "fechar" || operacao === "gravar") {
+  if (operacao && ["agentes-on", "vincular", "fechar", "gravar", "aprovar-navegador", "aprovar-release", "executar-release"].includes(operacao)) {
     const { comandoGuardAgentes } = await import("./agentGuard/command.js");
     return comandoGuardAgentes(operacao, args, emJson);
   }
