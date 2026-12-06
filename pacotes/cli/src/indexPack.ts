@@ -136,13 +136,7 @@ function compactarModulo(modulo: EntradaIndice, requestTokens: Set<string>, proj
     effects: selecionarValores(efeitos, requestTokens, 6, projetarResumoInteiro),
     risks: selecionarValores(riscos, requestTokens, 6, projetarResumoInteiro),
     knownGaps: selecionarValores(lacunas, requestTokens, 6, projetarResumoInteiro),
-    // Depois de selecionar o módulo, preserve as referências de navegação do
-    // próprio índice. Nome de arquivo diferente do pedido não apaga o vínculo.
-    // A lista classificatória de candidatos a edição continua filtrada abaixo.
-    likelyFiles: [...new Set([
-      ...selecionarValores(arquivos, requestTokens, 8, projetarResumoInteiro),
-      ...arquivos,
-    ])].slice(0, 8),
+    likelyFiles: selecionarValores(arquivos, requestTokens, 8, projetarResumoInteiro),
     filesToEdit: selecionarValores(arquivosEditar, requestTokens, 8, projetarResumoInteiro),
     requiredChecks: selecionarValores(checks, requestTokens, 6, projetarResumoInteiro),
     minimumTests: selecionarValores(testes, requestTokens, 6, projetarResumoInteiro),

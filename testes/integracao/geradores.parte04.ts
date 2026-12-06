@@ -58,8 +58,6 @@ export declare function it(name: string, fn: () => void | Promise<void>): void;
       path.join(base, "stubs", "node-assert-strict.d.ts"),
       `declare const assert: {
   ok(value: unknown): void;
-  equal(actual: unknown, expected: unknown, message?: string): void;
-  deepEqual(actual: unknown, expected: unknown, message?: string): void;
   rejects(fn: () => Promise<unknown>, error?: unknown): Promise<void>;
 };
 export default assert;
