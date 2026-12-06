@@ -184,6 +184,11 @@ async function inspecionarLockFinal(
       return { ...inspecao, [tipo]: auxiliar };
     }
   }
+  // O dono pode ter removido o hardlink auxiliar durante a inspeção.
+  const infoAtual = await lstatOuNull(caminho);
+  if (!infoAtual || !mesmaIdentidade(inspecao.info, infoAtual) || infoAtual.nlink !== inspecao.info.nlink) {
+    throw new FalhaDistribuicaoGlobal("BROKEN_TARGET", "LOCK_PERDIDO");
+  }
   return { ...inspecao, recibo: null };
 }
 
