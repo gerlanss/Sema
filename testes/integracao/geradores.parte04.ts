@@ -272,6 +272,11 @@ test("cli verifica todos os alvos em lote com contratos executáveis isolados", 
       for (const alvoExecutavel of ["python", "javascript", "typescript"]) {
         const resultadoAlvo = modulo.alvos.find((alvo: { alvo: string }) => alvo.alvo === alvoExecutavel);
         assert.equal(resultadoAlvo?.testesExecutados, true, alvoExecutavel);
+        assert.ok(resultadoAlvo.quantidadeTestes > 0, alvoExecutavel);
+      }
+      for (const alvoEstatico of ["html", "css"]) {
+        const resultadoAlvo = modulo.alvos.find((alvo: { alvo: string }) => alvo.alvo === alvoEstatico);
+        assert.equal(resultadoAlvo?.testesExecutados, false, alvoEstatico);
       }
     }
   } finally {

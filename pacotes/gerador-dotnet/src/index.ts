@@ -4,6 +4,8 @@
 
 import type { ExpressaoSemantica, IrCampo, IrCasoTeste, IrModulo, IrTask } from "@sema/nucleo";
 import {
+  camposExpect,
+  resolverCamposExpect,
   extrairTiposNomeados,
   normalizarNomeModulo,
   normalizarNomeParaSimbolo,
@@ -14,6 +16,7 @@ interface ContextoTipos {
   enums: Set<string>;
   valoresEnums: Map<string, string[]>;
   tiposLocais: Set<string>;
+  camposLocais: Map<string, IrCampo[]>;
 }
 
 const PALAVRAS_RESERVADAS_CSHARP = new Set([
@@ -655,17 +658,17 @@ function literalCasoTeste(valor: string, campo: IrCampo, contexto: ContextoTipos
 }
 
 function gerarAssercoesEsperadas(task: IrTask, caso: IrCasoTeste, contexto: ContextoTipos): string {
-  const camposSaida = new Map(task.output.map((campo) => [campo.nome, campo]));
-  return caso.expect.campos.flatMap((esperado) => {
-    if (esperado.nome === "sucesso") {
-      return [];
+  return camposExpect(caso.expect).flatMap(({ caminho, valor }) => {
+    const nome = caminho.join(".");
+    if (nome === "sucesso" && !task.output.some((campo) => campo.nome === nome)) return [];
+    const campos = resolverCamposExpect(caminho, task.output, contexto.camposLocais);
+    const campo = campos?.at(-1);
+    if (!campos || !campo || !tipoAceitaLiteral(campo, contexto)) {
+      return [`        throw new InvalidOperationException(${literalString(`Expectativa não suportada em C#: ${nome}`)});`];
     }
-    const campo = camposSaida.get(esperado.nome);
-    if (!campo) {
-      return [];
-    }
-    const literal = literalCasoTeste(esperado.tipoOriginal || esperado.tipo, campo, contexto);
-    return [`        SemaAssert.Equal(${literal}, output.${nomePropriedade(campo.nome)}, ${literalString(`Saída inesperada para ${campo.nome}.`)});`];
+    const acesso = `output.${campos.map((item) => nomePropriedade(item.nome)).join(".")}`;
+    const literal = literalCasoTeste(valor, campo, contexto);
+    return [`        SemaAssert.Equal(${literal}, ${acesso}, ${literalString(`Saída inesperada para ${nome}.`)});`];
   }).join("\n");
 }
 
@@ -873,7 +876,11 @@ export function gerarDotNet(modulo: IrModulo): ArquivoGerado[] {
     ...modulo.entities.map((item) => paraPascalCase(item.nome)),
     ...coletarTiposExternos(modulo).map((item) => paraPascalCase(item)),
   ]);
-  const contexto: ContextoTipos = { enums, valoresEnums, tiposLocais };
+  const camposLocais = new Map([
+    ...modulo.types.map((tipo) => [tipo.nome, tipo.definicao.campos] as const),
+    ...modulo.entities.map((tipo) => [tipo.nome, tipo.campos] as const),
+  ]);
+  const contexto: ContextoTipos = { enums, valoresEnums, tiposLocais, camposLocais };
 
   return [
     {

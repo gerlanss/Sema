@@ -8,7 +8,9 @@ module sema.produto.geradores_codigo_governado {
     arquivo: "pacotes/gerador-typescript/src/index.part01.ts"
     arquivo: "pacotes/gerador-typescript/src/index.part02.ts"
     arquivo: "pacotes/padroes/src/expectativas-js.ts"
+    arquivo: "pacotes/padroes/src/caminhos-expect.ts"
     arquivo: "testes/integracao/geradores-expectativas-js.test.ts"
+    arquivo: "testes/integracao/geradores-expectativas-aninhadas.test.ts"
     arquivo: "pacotes/gerador-javascript/src/index.ts"
     arquivo: "pacotes/gerador-python/src/index.ts"
     arquivo: "pacotes/gerador-dart/src/index.ts"
@@ -97,6 +99,7 @@ module sema.produto.geradores_codigo_governado {
       teste_lua_descartar_outputs_de_falha_estruturada
       operador_da_DSL_emitido_com_sintaxe_invalida_no_lua
       substituir_campos_expect_em_javascript_ou_typescript_por_cheque_de_presenca
+      descartar_expect_aninhado_em_testes_gerados_de_lua_php_cpp_ou_dotnet
     }
     impl {
       ts: gerador_typescript.src.index.gerarTypeScript

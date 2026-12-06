@@ -4,6 +4,9 @@
 import path from "node:path";
 import type { IrModulo } from "@sema/nucleo";
 import {
+  camposExpect,
+  interpretarLiteralTesteJs,
+  resolverCamposExpect,
   descreverEstruturaModulo,
   mapearTipoParaLua,
   normalizarNomeModulo,
@@ -315,6 +318,33 @@ function gerarCabecalhoSemaLua(modulo, tipo = "contrato") {
   ].join("\n");
 }
 
+function literalExpectLua(valor) {
+  if (valor === null) return "nil";
+  if (Array.isArray(valor)) return `{${valor.map(literalExpectLua).join(", ")}}`;
+  if (typeof valor === "object") {
+    return `{${Object.entries(valor).map(([chave, item]) =>
+      `[${literalExpectLua(chave)}] = ${literalExpectLua(item)}`).join(", ")}}`;
+  }
+  if (typeof valor === "string") {
+    return JSON.stringify(valor).replace(/\\u00([0-9a-f]{2})/gi, "\\x$1");
+  }
+  return String(valor);
+}
+
+function assertivasExpectLua(modulo, task, expect) {
+  const tipos = new Map([
+    ...modulo.types.map((tipo) => [tipo.nome, tipo.definicao.campos]),
+    ...modulo.entities.map((tipo) => [tipo.nome, tipo.campos]),
+  ]);
+  return camposExpect(expect).flatMap(({ caminho, valor }) => {
+    if (caminho.join(".") === "sucesso" && !task.output.some((c) => c.nome === "sucesso")) return [];
+    const campo = resolverCamposExpect(caminho, task.output, tipos)?.at(-1);
+    const referencia = `{${caminho.map(literalExpectLua).join(", ")}}`;
+    const esperado = literalExpectLua(interpretarLiteralTesteJs(valor, campo?.tipo));
+    return [`  sema_assert_expect(saida, ${referencia}, ${esperado})`];
+  }).join("\n");
+}
+
 function gerarTestesLua(modulo, arquivoModulo) {
   const testes = modulo.tasks.flatMap((task) => task.tests.map((caso, indice) => ({ task, caso, indice })));
   if (testes.length === 0) {
@@ -336,7 +366,8 @@ function gerarTestesLua(modulo, arquivoModulo) {
   end
 end`;
     }
-    const falhaSemSaida = caso.expect.campos.some((campo) => campo.nome === "sucesso" && campo.tipo === "falso")
+    const assertivas = assertivasExpectLua(modulo, task, caso.expect);
+    const falhaSemSaida = !task.output.some((campo) => campo.nome === "sucesso") && caso.expect.campos.some((campo) => campo.nome === "sucesso" && campo.tipo === "falso")
       && caso.expect.campos.every((campo) => campo.nome === "sucesso")
       && caso.expect.linhas.length === 0
       && caso.expect.blocos.length === 0;
@@ -346,12 +377,37 @@ end`;
   if ${falhaSemSaida ? "saida ~= nil" : "saida == nil"} then
     error("Caso ${caso.nome} nao respeitou expectativa basica de execucao.")
   end
+${assertivas}
 end`;
   });
   const lista = testes.map(({ task, caso, indice }) => `{ nome = ${JSON.stringify(caso.nome)}, fn = test_${normalizarNomeParaSimbolo(task.nome)}_${indice + 1} }`).join(",\n  ");
   return `${gerarCabecalhoSemaLua(modulo, "teste")}local origem = debug.getinfo(1, "S").source:sub(2)
 local base = origem:match("^(.*[/\\\\])") or "./"
 local modulo = assert(loadfile(base .. ${JSON.stringify(nomeArquivo)}))()
+
+local function sema_deep_equal(atual, esperado)
+  if type(atual) ~= type(esperado) then return false end
+  if type(atual) ~= "table" then return atual == esperado end
+  for chave, valor in pairs(esperado) do
+    if not sema_deep_equal(rawget(atual, chave), valor) then return false end
+  end
+  for chave in pairs(atual) do
+    if rawget(esperado, chave) == nil then return false end
+  end
+  return true
+end
+
+local function sema_assert_expect(atual, caminho, esperado)
+  for _, campo in ipairs(caminho) do
+    if type(atual) ~= "table" or rawget(atual, campo) == nil then
+      error("Expectativa ausente: " .. table.concat(caminho, "."))
+    end
+    atual = rawget(atual, campo)
+  end
+  if not sema_deep_equal(atual, esperado) then
+    error("Expectativa divergente: " .. table.concat(caminho, "."))
+  end
+end
 
 ${funcoes.join("\n\n")}
 

@@ -251,10 +251,15 @@ function resolverDiretoriosCodigoPlanejados(
   ).values()];
 }
 
-function variantesCaminhoSegmentos(segmentos: string[]): string[][] {
+function variantesCaminhoSegmentos(segmentos: string[], pascalCase = false): string[][] {
   let variantes: string[][] = [[]];
   for (const segmento of segmentos) {
     const opcoes = variantesSegmentoDiretorio(segmento);
+    if (pascalCase) {
+      const pascal = segmento.split(/[_-]+/u).filter(Boolean)
+        .map((parte) => parte.charAt(0).toUpperCase() + parte.slice(1)).join("");
+      if (pascal && !opcoes.includes(pascal)) opcoes.push(pascal);
+    }
     variantes = variantes.flatMap((prefixo) => opcoes.map((opcao) => [...prefixo, opcao]));
   }
   return variantes.slice(0, 16);
@@ -298,14 +303,14 @@ function candidatosArquivoImpl(
       if (segmentos.length === 0) {
         continue;
       }
-      for (const diretorios of variantesCaminhoSegmentos(segmentos.slice(0, -1))) {
+      for (const diretorios of variantesCaminhoSegmentos(segmentos.slice(0, -1), impl.origem === "cs")) {
         for (const nomeArquivo of variantesNomeArquivo(segmentos.at(-1)!)) {
           for (const extensao of extensoes) {
             adicionar(path.join(base, ...diretorios, `${nomeArquivo}${extensao}`));
           }
         }
       }
-      for (const caminhoDiretorio of variantesCaminhoSegmentos(segmentos)) {
+      for (const caminhoDiretorio of variantesCaminhoSegmentos(segmentos, impl.origem === "cs")) {
         for (const extensao of extensoes) {
           adicionar(path.join(base, ...caminhoDiretorio, `index${extensao}`));
         }

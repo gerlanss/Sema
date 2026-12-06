@@ -4,12 +4,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { criarAgentContextPack, criarGuiaCapacidadeIa } from "../../pacotes/cli/src/agentContextPack.ts";
+import { criarPerfilContexto, salvarPerfilContexto } from "../../pacotes/cli/src/contextBudget.js";
 import {
   renderizarDocumentoAgentesPorCapacidade,
   renderizarSemaBoot,
@@ -84,15 +85,20 @@ test("Agent Context Pack declara Codex nativo e CLI local direta", () => {
   ].sort());
 });
 
-test("resumo de modulo emite exatamente o payload contratado", () => {
+test("resumo de modulo emite exatamente o payload contratado", async (t) => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "sema-resumo-modulo-"));
+  t.after(() => rm(workspace, { recursive: true, force: true }));
+  const contrato = path.join(workspace, "calculadora.sema");
+  await cp("exemplos/calculadora.sema", contrato);
+  await salvarPerfilContexto(workspace, criarPerfilContexto(32768));
   const execucao = spawnSync(process.execPath, [
     CLI,
     "resumo",
-    "exemplos/calculadora.sema",
+    contrato,
     "--micro",
     "--json",
   ], {
-    cwd: path.resolve("."),
+    cwd: workspace,
     encoding: "utf8",
     stdio: "pipe",
   });
@@ -117,7 +123,7 @@ test("resumo de modulo emite exatamente o payload contratado", () => {
   assert.equal(payload.comando, "resumo");
   assert.equal(payload.modo, "resumo");
   assert.equal(payload.tamanho, "micro");
-  assert.equal(payload.arquivo, path.resolve("exemplos/calculadora.sema"));
+  assert.equal(payload.arquivo, contrato);
   assert.equal(payload.modulo, "exemplos.calculadora");
   assert.equal(payload.pastaSaida, null);
   assert.deepEqual(payload.artefatosCompactos, []);
@@ -131,8 +137,13 @@ test("resumo de modulo emite exatamente o payload contratado", () => {
   assert.equal(payload.texto, undefined);
 });
 
-test("resumo de projeto amplo não despeja um pacote acima do orçamento", () => {
-  const execucao = spawnSync(process.execPath, [CLI, "resumo", ".", "--micro", "--json"], { cwd: path.resolve("."), encoding: "utf8" });
+test("resumo de projeto amplo não despeja um pacote acima do orçamento", async (t) => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "sema-resumo-projeto-"));
+  t.after(() => rm(workspace, { recursive: true, force: true }));
+  await cp("contratos", path.join(workspace, "contratos"), { recursive: true });
+  await cp("sema.config.json", path.join(workspace, "sema.config.json"));
+  await salvarPerfilContexto(workspace, criarPerfilContexto(32768));
+  const execucao = spawnSync(process.execPath, [CLI, "resumo", ".", "--micro", "--json"], { cwd: workspace, encoding: "utf8" });
   assert.equal(execucao.status, 1, execucao.stderr);
   const payload = extrairPayloadResultadoCliV1(execucao.stdout, { command: "resumo", exitCode: execucao.status });
   assert.equal(payload.status, "orcamento_insuficiente");

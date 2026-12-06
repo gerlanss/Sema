@@ -11,7 +11,7 @@
   ],
   "scripts": {
     "build": "tsc -b --clean && node -e \"require('node:fs').rmSync('pacotes/cli/dist',{recursive:true,force:true})\" && tsc -b",
-    "test": "npm run build && node --import tsx --test --test-concurrency=1 --test-force-exit testes/unidade/**/*.test.ts testes/integracao/**/*.test.ts",
+    "test": "npm run build && node -e \"if(process.platform!=='win32')require('node:fs').chmodSync('pacotes/cli/dist/bin.js',0o755)\" && npm rebuild --ignore-scripts @semacode/cli && node --import tsx --test --test-concurrency=1 --test-force-exit testes/unidade/**/*.test.ts testes/integracao/**/*.test.ts",
     "lint": "tsc -b --pretty false",
     "cli": "node pacotes/cli/dist/bin.js",
     "cli:instalar-local": "npm run cli:empacotar-publica && node scripts/instalar-cli-local.mjs",

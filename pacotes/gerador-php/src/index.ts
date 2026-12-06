@@ -4,6 +4,9 @@
 import path from "node:path";
 import type { ExpressaoSemantica, IrBlocoDeclarativo, IrCampo, IrModulo, IrTask } from "@sema/nucleo";
 import {
+  camposExpect,
+  interpretarLiteralTesteJs,
+  resolverCamposExpect,
   descreverEstruturaModulo,
   extrairTiposNomeados,
   mapearTipoParaPhp,
@@ -491,6 +494,35 @@ function gerarInstanciaEntradaTeste(task: IrTask, given: IrBlocoDeclarativo): st
   return `new ${paraPascalCase(`${task.nome}_entrada`)}(${argumentos.join(", ")})`;
 }
 
+function literalExpectPhp(valor: unknown): string {
+  if (typeof valor === "string") {
+    // Strings de teste são dados: não deixe PHP interpolar "$" ou barras.
+    return "'" + valor.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'";
+  }
+  if (Array.isArray(valor)) return `[${valor.map(literalExpectPhp).join(", ")}]`;
+  if (valor !== null && typeof valor === "object") {
+    return `[${Object.entries(valor).map(([chave, item]) =>
+      `${literalExpectPhp(chave)} => ${literalExpectPhp(item)}`).join(", ")}]`;
+  }
+  return String(valor);
+}
+
+function gerarAssercoesExpectPhp(modulo: IrModulo, task: IrTask, bloco: IrBlocoDeclarativo): string {
+  const tipos = new Map([
+    ...modulo.types.map((tipo) => [tipo.nome, tipo.definicao.campos] as const),
+    ...modulo.entities.map((tipo) => [tipo.nome, tipo.campos] as const),
+  ]);
+  const temSucesso = task.output.some((campo) => campo.nome === "sucesso");
+  return camposExpect(bloco).map(({ caminho, valor }) => {
+    if (caminho.join(".") === "sucesso" && !temSucesso) {
+      return `    assert_sema(($resultado !== null) === ${literalExpectPhp(interpretarLiteralTesteJs(valor, "Booleano"))}, "Expectativa divergente: sucesso");`;
+    }
+    const campo = resolverCamposExpect(caminho, task.output, tipos)?.at(-1);
+    const esperado = interpretarLiteralTesteJs(valor, campo?.tipo);
+    return `    sema_assert_expect($resultado, ${literalExpectPhp(caminho)}, ${literalExpectPhp(esperado)});`;
+  }).join("\n");
+}
+
 function gerarTestesPhp(modulo: IrModulo, arquivoModulo: string): string | undefined {
   const testes = modulo.tasks.flatMap((task) => task.tests.map((caso, indice) => ({ task, caso, indice })));
   if (testes.length === 0) {
@@ -513,10 +545,11 @@ function gerarTestesPhp(modulo: IrModulo, arquivoModulo: string): string | undef
     throw new \\RuntimeException(${literalPhp(`Caso ${caso.nome} deveria falhar com ${tipoErro}`)});
 }`;
     }
+    const assercoes = gerarAssercoesExpectPhp(modulo, task, caso.expect);
     return `function ${nomeTeste}(): void
 {
     $resultado = executar_${normalizarNomeParaSimbolo(task.nome)}(${entrada});
-    assert_sema($resultado !== null, ${literalPhp(`Caso ${caso.nome} nao retornou resultado`)});
+${assercoes || `    assert_sema($resultado !== null, ${literalPhp(`Caso ${caso.nome} nao retornou resultado`)});`}
 }`;
   });
   const lista = testes.map(({ task, caso, indice }) => `    [${literalPhp(caso.nome)}, "test_${normalizarNomeParaSimbolo(task.nome)}_${indice + 1}"],`).join("\n");
@@ -528,6 +561,33 @@ function assert_sema(bool $condicao, string $mensagem): void
     if (!$condicao) {
         throw new \\RuntimeException($mensagem);
     }
+}
+
+function sema_igual_expect(mixed $atual, mixed $esperado): bool
+{
+    if (is_object($atual)) $atual = get_object_vars($atual);
+    if (is_array($esperado)) {
+        if (!is_array($atual) || count($atual) !== count($esperado)) return false;
+        foreach ($esperado as $chave => $valor) {
+            if (!array_key_exists($chave, $atual) || !sema_igual_expect($atual[$chave], $valor)) return false;
+        }
+        return true;
+    }
+    if ((is_int($atual) || is_float($atual)) && (is_int($esperado) || is_float($esperado))) {
+        return $atual == $esperado;
+    }
+    return $atual === $esperado;
+}
+
+function sema_assert_expect(mixed $atual, array $caminho, mixed $esperado): void
+{
+    $rotulo = implode(".", $caminho);
+    foreach ($caminho as $campo) {
+        if (is_object($atual)) $atual = get_object_vars($atual);
+        assert_sema(is_array($atual) && array_key_exists($campo, $atual), "Expectativa ausente: " . $rotulo);
+        $atual = $atual[$campo];
+    }
+    assert_sema(sema_igual_expect($atual, $esperado), "Expectativa divergente: " . $rotulo);
 }
 
 ${funcoes.join("\n\n")}
