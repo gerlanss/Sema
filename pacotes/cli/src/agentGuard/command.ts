@@ -1,6 +1,6 @@
 // SEMA-GOVERNED: sema.produto.governanca_ia.execucao
 // Descrição: Expõe pela CLI a ativação e os gates por sessão.
-import { obterOpcao } from "../cliArgs.js";
+import { obterOpcao, obterOpcoesRepetidas } from "../cliArgs.js";
 import {
   configurarPoliticaAgente,
   fecharMudancaAgente,
@@ -23,7 +23,11 @@ export async function comandoGuardAgentes(operacao: string, args: string[], emJs
     if (!workspace) throw new Error("A sessão precisa partir de um workspace governado pelo Sema.");
     const sessao = obterOpcao(args, "--sessao")!;
     if (operacao === "vincular") {
-      const preparado = await vincularMudancaAgente(workspace.base, sessao, obterOpcao(args, "--mudanca-id")!);
+      const alvos = [
+        ...obterOpcoesRepetidas(args, "--alvo"),
+        ...args.filter((arg) => arg.startsWith("--alvo=")).map((arg) => arg.slice("--alvo=".length)),
+      ];
+      const preparado = await vincularMudancaAgente(workspace.base, sessao, obterOpcao(args, "--mudanca-id")!, alvos);
       return emitir({ sucesso: true, ...preparado, mensagem: "Gates iniciais aprovados. Scaffold em " + preparado.scaffold + "." }, 0);
     }
     if (operacao === "gravar") {
@@ -32,8 +36,8 @@ export async function comandoGuardAgentes(operacao: string, args: string[], emJs
         obterOpcao(args, "--arquivo")!, obterOpcao(args, "--sha256")!, await lerPropostaAgente());
       return emitir({ sucesso: true, ...gravacao, mensagem: "Arquivo gravado pelo processo Sema." }, 0);
     }
-    await fecharMudancaAgente(workspace.base, sessao, workspace.politica);
-    return emitir({ sucesso: true, mensagem: "Contrato, drift, documentos e execução dos testes conferidos." }, 0);
+    const testes = await fecharMudancaAgente(workspace.base, sessao);
+    return emitir({ sucesso: true, testes, mensagem: "Contrato, drift, documentos e execução dos testes conferidos." }, 0);
   } catch (erro) {
     const conhecida = erro instanceof Error && !("code" in erro) && !(erro instanceof SyntaxError);
     return emitir({

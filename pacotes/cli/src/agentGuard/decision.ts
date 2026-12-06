@@ -6,8 +6,10 @@ import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { ALVOS_GERACAO, normalizarAlvo, type AlvoGeracao } from "@sema/padroes";
 import { carregarMudanca, hashArquivoMudanca, normalizarEscopo, type ChangeScope } from "../changeScope.js";
 import { verificarDocumentacaoMudanca } from "../docs.js";
+import { comandoDisponivel, resolverExecucaoPytest, resolverExecucaoPython } from "../execucoesExternas.js";
 import { carregarProjeto } from "../projetoCarregar.js";
 import { consultarContratosAtuais } from "../sessionContractState.js";
 import { escreverArquivoWorkspaceSeguro, validarDestinosEscritaWorkspace } from "../workspaceWrite.js";
@@ -27,6 +29,8 @@ interface VinculoAgente {
   sessao: string;
   mudancaId: string;
   contratoHash: string;
+  configHash?: string;
+  alvos?: AlvoGeracao[];
   edicaoAutorizada: boolean;
   fechamento?: string;
 }
@@ -39,6 +43,13 @@ const SHA = /^[a-f0-9]{64}$/u;
 const SESSAO = /^(?:claude|codex|opencode|harness|bionic):[a-zA-Z0-9_-]{1,160}$/u;
 const EXECUTAR = promisify(execFile);
 const CLI = fileURLToPath(new URL("../bin.js", import.meta.url));
+const COMANDOS_AUTOMATICOS = {
+  "build-node": "npm run build",
+  "teste-node": "npm test",
+  rust: "cargo test",
+  python: "pytest",
+} as const;
+type EtapaAutomatica = keyof typeof COMANDOS_AUTOMATICOS;
 
 const falha = (motivo: string): DecisaoAgente => ({ permitido: false, ativo: true, motivo });
 const permite = (motivo: string): DecisaoAgente => ({ permitido: true, ativo: true, motivo });
@@ -57,6 +68,58 @@ async function lerJsonSeguro(base: string, arquivo: string): Promise<unknown> {
   const stat = await lstat(absoluto);
   if (!stat.isFile() || stat.size > 64 * 1024) throw new Error("Registro Sema inesperado.");
   return JSON.parse(await readFile(absoluto, "utf8")) as unknown;
+}
+
+async function alvosDaMudanca(base: string, explicitos: readonly string[]): Promise<AlvoGeracao[]> {
+  const config = await lerJsonSeguro(base, CONFIG_PROJETO) as { alvos?: unknown; alvoPadrao?: unknown };
+  if (!explicitos.length && config.alvos !== undefined && !Array.isArray(config.alvos)) {
+    throw new Error("Declare alvos válidos na lista alvos de sema.config.json.");
+  }
+  const declarados: unknown[] = explicitos.length ? [...explicitos] : [
+    ...(Array.isArray(config.alvos) ? config.alvos : []),
+    ...(config.alvoPadrao === undefined ? [] : [config.alvoPadrao]),
+  ];
+  const alvos = declarados.map((alvo) => typeof alvo === "string" ? normalizarAlvo(alvo) : undefined);
+  if (alvos.some((alvo) => alvo === undefined)) {
+    throw new Error("Use alvos de geração válidos: " + ALVOS_GERACAO.join(", ") + ".");
+  }
+  return [...new Set(alvos as AlvoGeracao[])].sort();
+}
+
+async function arquivoRaizExiste(base: string, arquivo: string): Promise<boolean> {
+  return lstat(path.join(base, arquivo)).then((info) => info.isFile(), (erro: unknown) => {
+    if (ausente(erro)) return false;
+    throw erro;
+  });
+}
+
+async function etapasAutomaticas(base: string, alvos: readonly AlvoGeracao[]): Promise<EtapaAutomatica[]> {
+  const etapas: EtapaAutomatica[] = [];
+  if ((alvos.includes("javascript") || alvos.includes("typescript")) && await arquivoRaizExiste(base, "package.json")) {
+    const manifesto = await lerJsonSeguro(base, "package.json") as { scripts?: { build?: unknown; test?: unknown } } | null;
+    const scripts = manifesto?.scripts;
+    if (typeof scripts?.test === "string" && scripts.test.trim()) {
+      if (typeof scripts.build === "string" && scripts.build.trim()) etapas.push("build-node");
+      etapas.push("teste-node");
+    }
+  }
+
+  const projetoNode = etapas.length > 0;
+  if (alvos.includes("rust") && (!projetoNode || await arquivoRaizExiste(base, "Cargo.toml"))) etapas.push("rust");
+  if (alvos.includes("python") && (!projetoNode || (await Promise.all([
+    "pyproject.toml", "pytest.ini", "setup.py", "setup.cfg", "requirements.txt",
+  ].map((arquivo) => arquivoRaizExiste(base, arquivo)))).some(Boolean))) etapas.push("python");
+  return etapas;
+}
+
+export async function orientarFechamentoAgente(base: string, sessao: string, politica: PoliticaAgente): Promise<string> {
+  if (politica.teste) return "";
+  const vinculo = await carregarVinculo(base, sessao);
+  const alvos = vinculo?.alvos ?? await alvosDaMudanca(base, []);
+  if (!alvos.length) return " Declare a tecnologia com --alvo para o Guard determinar os testes do projeto.";
+  const etapas = await etapasAutomaticas(base, alvos);
+  if (etapas.length) return " O Guard executará " + etapas.map((etapa) => COMANDOS_AUTOMATICOS[etapa]).join(" e ") + ".";
+  return " Node com scripts de teste, Rust e Python têm testes automáticos. Para outros projetos: " + CONFIGURAR_TESTE_AGENTE;
 }
 
 export async function localizarPoliticaAgente(cwd: string) {
@@ -116,6 +179,9 @@ async function carregarVinculo(base: string, sessao: string): Promise<VinculoAge
     if (v?.schema !== "sema.agente-mudanca/v1" || v.sessao !== sessao || typeof v.edicaoAutorizada !== "boolean"
         || typeof v.mudancaId !== "string" || !/^[a-f0-9]{20}$/u.test(v.mudancaId)
         || typeof v.contratoHash !== "string" || !SHA.test(v.contratoHash)
+        || (v.configHash !== undefined && !SHA.test(v.configHash))
+        || (v.alvos !== undefined && (!Array.isArray(v.alvos) || !v.alvos.length
+          || v.alvos.some((alvo) => !ALVOS_GERACAO.includes(alvo))))
         || (v.fechamento !== undefined && !SHA.test(v.fechamento))) throw new Error("Vínculo de sessão inválido.");
     return v as VinculoAgente;
   } catch (erro) {
@@ -211,14 +277,22 @@ async function validarComDrift(base: string, contrato: string) {
   if (drift?.status?.success !== true) throw new Error("Drift atual bloqueia a mudança.");
 }
 
-export async function vincularMudancaAgente(base: string, sessao: string, mudancaId: string) {
+export async function vincularMudancaAgente(base: string, sessao: string, mudancaId: string, alvosExplicitos: readonly string[] = []) {
   arquivoSessao(sessao);
   const existente = await carregarVinculo(base, sessao);
   if (existente?.edicaoAutorizada && existente.mudancaId !== mudancaId) {
     const anterior = await carregarMudanca(base, existente.mudancaId);
-    if (!existente.fechamento || existente.fechamento !== await hashFechamento(base, anterior)) {
+    if (!existente.fechamento || existente.fechamento !== await hashFechamento(base, anterior, existente)) {
       throw new Error("Finalize a mudança anterior da sessão antes de vincular outra.");
     }
+  }
+  if (existente?.mudancaId === mudancaId) {
+    await salvarVinculo(base, { ...existente, alvos: undefined, fechamento: undefined });
+  }
+  const configHash = await hashArquivoMudanca(base, CONFIG_PROJETO);
+  const alvos = await alvosDaMudanca(base, alvosExplicitos);
+  if (!alvos.length) {
+    throw new Error("Declare a tecnologia com --alvo <tecnologia> em sema guard vincular ou em alvos de sema.config.json.");
   }
   const mudanca = await carregarMudanca(base, mudancaId);
   const docs = await documentacaoConferida(base, mudanca);
@@ -226,61 +300,193 @@ export async function vincularMudancaAgente(base: string, sessao: string, mudanc
   const contratos = contratosDaMudanca(mudanca, docs);
   const contratoHash = await hashContratos(base, contratos);
   await validarVinculos(base, mudanca, contratos);
+  const scaffold = PASTA_ESTADO + "/gerado/" + mudanca.id;
+  const compilacoes: Array<{ contrato: string; alvo: AlvoGeracao; saida: string }> = [];
   for (const [indice, contrato] of contratos.entries()) {
     await validarComDrift(base, contrato);
     const alvo = mudanca.arquivosAlvo.find((a) => !a.toLowerCase().endsWith(".sema")) ?? contrato;
     const impacto = await executarGate(base, "impacto", contrato, "--alvo", alvo, "--mudanca", mudanca.intencao) as { sucesso?: boolean };
     if (impacto?.sucesso !== true) throw new Error("Análise de impacto não concluída.");
-    const saida = PASTA_ESTADO + "/gerado/" + mudanca.id + "/" + indice;
-    // Comprova a cadeia de diretórios, inclusive quando o scaffold ainda não existe.
-    await validarDestinosEscritaWorkspace(base, [saida + "/manifesto.json"]);
-    await executarGate(base, "compilar", contrato, "--saida", saida);
+    for (const tecnologia of alvos) {
+      const saida = scaffold + "/" + indice + "/" + tecnologia;
+      await validarDestinosEscritaWorkspace(base, [saida + "/manifesto.json"]);
+      try {
+        await executarGate(base, "compilar", contrato, "--alvo", tecnologia, "--saida", saida);
+      } catch {
+        throw new Error("Falha ao compilar " + contrato + " para " + tecnologia
+          + ". Confira o contrato e a compatibilidade do framework e repita sema guard vincular.");
+      }
+      compilacoes.push({ contrato, alvo: tecnologia, saida });
+    }
+  }
+  if (await hashArquivoMudanca(base, CONFIG_PROJETO) !== configHash
+    || await hashContratos(base, contratos) !== contratoHash) {
+    throw new Error("Contrato ou configuração mudaram durante a compilação. Repita sema guard vincular.");
   }
   await salvarVinculo(base, {
-    schema: "sema.agente-mudanca/v1", sessao, mudancaId, contratoHash,
+    schema: "sema.agente-mudanca/v1", sessao, mudancaId, contratoHash, configHash, alvos,
     edicaoAutorizada: existente?.edicaoAutorizada === true && existente.mudancaId === mudancaId,
   });
-  return { scaffold: PASTA_ESTADO + "/gerado/" + mudanca.id, mudancaId };
+  return { scaffold, mudancaId, alvos, compilacoes };
 }
 
-async function hashFechamento(base: string, mudanca: ChangeScope): Promise<string> {
+async function hashFechamento(base: string, mudanca: ChangeScope, vinculo: VinculoAgente): Promise<string> {
   const arquivos = await Promise.all(mudanca.arquivosAlvo.map(async (arquivo) => {
     await validarDestinosEscritaWorkspace(base, [arquivo]);
     return [arquivo, hash(await readFile(path.join(base, arquivo)))];
   }));
   const docs = await documentacaoConferida(base, mudanca);
   if (!docs.sucesso) throw new Error("Há documentos obrigatórios ausentes ou com leitura vencida.");
-  return hash(JSON.stringify([arquivos, await hashContratos(base, contratosDaMudanca(mudanca, docs)),
-    mudanca.leiturasDeclaradas, await hashArquivoMudanca(base, ARQUIVO_POLITICA)]));
+  const politicaHash = await hashArquivoMudanca(base, ARQUIVO_POLITICA).catch((erro: unknown) => {
+    if (ausente(erro)) return null;
+    throw erro;
+  });
+  const estado: unknown[] = [arquivos, await hashContratos(base, contratosDaMudanca(mudanca, docs)),
+    mudanca.leiturasDeclaradas, politicaHash];
+  if (vinculo.alvos || !politicaHash) {
+    const manifestoHash = await hashArquivoMudanca(base, "package.json").catch((erro: unknown) => {
+      if (ausente(erro)) return null;
+      throw erro;
+    });
+    estado.push(vinculo.alvos, await hashArquivoMudanca(base, CONFIG_PROJETO), manifestoHash);
+  }
+  return hash(JSON.stringify(estado));
 }
 
-export async function fecharMudancaAgente(base: string, sessao: string, politica: PoliticaAgente) {
+function comandoFechamento(sessao: string): string {
+  return "sema guard fechar --sessao " + sessao + " --json";
+}
+
+function diagnosticoDoRunner(stdout = "", stderr = ""): string {
+  const linhas = (stderr + "\n" + stdout).replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, "").split(/\r?\n/u);
+  const relevantes = linhas.flatMap((linha) => {
+    const assinatura = /^(?:FAILED [\w./:\\[\]-]+|test [\w:.-]+ \.\.\. FAILED|thread '[\w:. -]+' panicked at [\w./:\\-]+:\d+:\d+|error\[E\d{4}\]: [^\r\n]+|ERROR (?:collecting )?[\w./:\\-]+|E\s+(?:ModuleNotFoundError|ImportError|SyntaxError|IndentationError): [^\r\n]+|ERROR: (?:file or directory not found|usage error)|not ok \d+ - [^\r\n]+|[^\r\n]+error TS\d{4}: [^\r\n]+)/u.exec(linha.trim());
+    if (!assinatura) return [];
+    const texto = assinatura[0].replace(/[\p{Cc}\p{Cf}]/gu, "")
+      .replace(/(^|[\s"'(])(?:[a-z]:[\\/]|\/)[^\s:"']+/giu, "$1[caminho]")
+      .replace(/(?:token|password|passwd|senha|secret|api[_-]?key)\s*[:=]\s*\S+/giu, "[credencial omitida]");
+    return [texto.slice(0, 240)];
+  });
+  return [...new Set(relevantes)].slice(0, 4).join("\n");
+}
+
+async function localizarNpmCli(): Promise<string | undefined> {
+  const bin = path.dirname(await realpath(process.execPath));
+  const candidatos = [
+    path.join(bin, "node_modules", "npm", "bin", "npm-cli.js"),
+    path.join(bin, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+    path.join(bin, "npm"),
+  ];
+  for (const candidato of candidatos) {
+    const real = await realpath(candidato).catch((erro: unknown) => {
+      if (ausente(erro)) return undefined;
+      throw erro;
+    });
+    if (real && path.basename(real) === "npm-cli.js" && (await lstat(real)).isFile()) return real;
+  }
+  return undefined;
+}
+
+async function resolverPytestProjeto(base: string) {
+  const python = resolverExecucaoPython();
+  const modulo = python && [...python.argumentosBase, "-m", "pytest"];
+  const pytest = python && modulo && comandoDisponivel(python.comando, [...modulo, "--version"], false)
+    ? { comando: python.comando, argumentosBase: modulo, rotulo: python.rotulo + " -m pytest" }
+    : resolverExecucaoPytest();
+  if (!pytest) return undefined;
+
+  // Preserve descoberta de projetos com configuração própria. Em projetos sem
+  // configuração, uma pasta tests na raiz delimita a suíte do aplicativo.
+  const configs = ["pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg"];
+  if ((await Promise.all(configs.map((arquivo) => arquivoRaizExiste(base, arquivo)))).some(Boolean)) return pytest;
+  const pastaTestes = await lstat(path.join(base, "tests")).catch((erro: unknown) => {
+    if (ausente(erro)) return undefined;
+    throw erro;
+  });
+  if (!pastaTestes?.isDirectory()) return pytest;
+  return { ...pytest, argumentosBase: [...pytest.argumentosBase, "tests"], rotulo: pytest.rotulo + " tests" };
+}
+
+async function executarTestesAgente(base: string, sessao: string, etapas: readonly EtapaAutomatica[], politica: PoliticaAgente) {
+  const runners: Array<{ exe: string; args: string[]; rotulo: string; timeout?: number }> = [];
+  if (politica.teste) {
+    const [exe, ...args] = politica.teste;
+    runners.push({ exe, args, rotulo: "teste configurado do projeto" });
+  } else {
+    const npm = etapas.includes("teste-node") ? await localizarNpmCli() : undefined;
+    for (const etapa of etapas) {
+      if (etapa === "build-node" || etapa === "teste-node") {
+        if (!npm) {
+          throw new Error("Mudança pendente. npm indisponível junto ao runtime Node. Corrija a toolchain do projeto. Repita "
+            + comandoFechamento(sessao) + ".");
+        }
+        const args = etapa === "build-node" ? [npm, "run", "build"] : [npm, "test"];
+        runners.push({ exe: process.execPath, args, rotulo: COMANDOS_AUTOMATICOS[etapa], timeout: 600_000 });
+      }
+      if (etapa === "rust") runners.push({ exe: "cargo", args: ["test"], rotulo: COMANDOS_AUTOMATICOS.rust });
+      if (etapa === "python") {
+        const pytest = await resolverPytestProjeto(base);
+        if (!pytest) {
+          throw new Error("Mudança pendente. Pytest indisponível. Ative o ambiente de testes do projeto com pytest instalado. Repita "
+            + comandoFechamento(sessao) + ".");
+        }
+        runners.push({ exe: pytest.comando, args: pytest.argumentosBase, rotulo: pytest.rotulo });
+      }
+    }
+  }
+  if (!runners.length) throw new Error(CONFIGURAR_TESTE_AGENTE);
+  const ambiente = { ...process.env };
+  delete ambiente.NODE_TEST_CONTEXT;
+  for (const { exe, args, rotulo, timeout = 120_000 } of runners) {
+    try {
+      await EXECUTAR(exe, args, {
+        cwd: base, env: ambiente, encoding: "utf8", timeout, maxBuffer: 4 * 1024 * 1024, windowsHide: true, shell: false,
+      });
+    } catch (erro) {
+      const { code, killed, signal, stdout, stderr } = erro as {
+        code?: string | number; killed?: boolean; signal?: string; stdout?: string; stderr?: string;
+      };
+      const causa = ausente(erro) ? "executável indisponível. Ative a ferramenta de teste no ambiente do projeto"
+        : killed ? "execução interrompida. Verifique o limite de tempo ou de saída do runner"
+        : typeof code === "number" ? "código de saída " + code + ". Corrija as falhas mostradas pelo runner"
+        : "execução abortada" + (signal ? " por " + signal : "") + ". Verifique o ambiente de testes";
+      const diagnostico = diagnosticoDoRunner(stdout, stderr);
+      throw new Error("Mudança pendente. " + rotulo + " falhou: " + causa + "."
+        + (diagnostico ? "\n" + diagnostico : "")
+        + "\nRepita " + comandoFechamento(sessao) + ".");
+    }
+  }
+  return runners.map(({ rotulo }) => rotulo);
+}
+
+export async function fecharMudancaAgente(base: string, sessao: string) {
   const reg = await carregarVinculo(base, sessao);
   if (!reg) throw new Error("Sessão sem mudança vinculada.");
-  if (!politica.teste) throw new Error(CONFIGURAR_TESTE_AGENTE);
+  if (reg.fechamento) await salvarVinculo(base, { ...reg, fechamento: undefined });
   const mudanca = await carregarMudanca(base, reg.mudancaId);
-  const antes = await hashFechamento(base, mudanca);
+  if (reg.configHash && (!reg.alvos || reg.configHash !== await hashArquivoMudanca(base, CONFIG_PROJETO))) {
+    throw new Error("A evidência de compilação precisa ser refeita. Repita sema guard vincular antes de fechar.");
+  }
+  const antes = await hashFechamento(base, mudanca, reg);
+  const workspace = await localizarPoliticaAgente(base);
+  if (workspace?.base !== base) throw new Error("A configuração do workspace mudou durante o fechamento.");
+  const { politica } = workspace;
+  const etapas = politica.teste ? [] : await etapasAutomaticas(base, reg.alvos ?? await alvosDaMudanca(base, []));
   const docs = await documentacaoConferida(base, mudanca);
   for (const contrato of contratosDaMudanca(mudanca, docs)) await validarComDrift(base, contrato);
-  const [exe, ...args] = politica.teste;
-  const ambiente = { ...process.env };
-  // Um runner Node aninhado precisa iniciar sua própria supervisão de testes.
-  delete ambiente.NODE_TEST_CONTEXT;
-  try {
-    if (!(await lstat(await realpath(exe))).isFile()) throw new Error("Executável de teste inválido.");
-    // Rustup dispatches its Cargo proxy using the executable name.
-    await EXECUTAR(exe, args, {
-      cwd: base, env: ambiente, encoding: "utf8", timeout: 120_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
-    });
-  } catch {
-    throw new Error("Os testes configurados para a mudança falharam, expiraram ou estão indisponíveis.");
+  const testes = await executarTestesAgente(base, sessao, etapas, politica);
+  const atual = await carregarVinculo(base, sessao);
+  if (!atual || JSON.stringify({ ...atual, fechamento: undefined }) !== JSON.stringify({ ...reg, fechamento: undefined })
+    || await hashFechamento(base, mudanca, reg) !== antes) {
+    throw new Error("Os arquivos ou a sessão mudaram durante a validação. Repita " + comandoFechamento(sessao) + ".");
   }
-  if (await hashFechamento(base, mudanca) !== antes) throw new Error("Os arquivos mudaram durante a validação.");
-  await salvarVinculo(base, { ...reg, fechamento: antes });
+  await salvarVinculo(base, { ...atual, fechamento: antes });
+  return testes;
 }
 
 export async function decidirOperacaoAgente(
   base: string, sessao: string, fase: "editar" | "finalizar", arquivos: readonly string[] = [],
+  fecharNoCliente = false,
 ): Promise<DecisaoAgente> {
   const vinculo = await carregarVinculo(base, sessao);
   if (fase === "finalizar" && !vinculo?.edicaoAutorizada) return permite("Nenhuma edição admitida nesta sessão.");
@@ -288,11 +494,24 @@ export async function decidirOperacaoAgente(
   const mudanca = await carregarMudanca(base, vinculo.mudancaId);
   if (fase === "finalizar") {
     const workspace = await localizarPoliticaAgente(base);
-    if (!workspace?.politica.teste) return falha(CONFIGURAR_TESTE_AGENTE);
-    if (vinculo.fechamento && vinculo.fechamento === await hashFechamento(base, mudanca)) {
+    const automaticos = workspace?.politica.teste ? []
+      : await etapasAutomaticas(base, vinculo.alvos ?? await alvosDaMudanca(base, []));
+    if (!workspace?.politica.teste && !automaticos.length) return falha(CONFIGURAR_TESTE_AGENTE);
+    if (vinculo.fechamento && vinculo.fechamento === await hashFechamento(base, mudanca, vinculo)) {
       return permite("Validação, drift, testes e documentos atuais.");
     }
-    return falha("Execute sema guard fechar --sessao " + sessao + " --json antes de concluir.");
+    if (fecharNoCliente && workspace && !workspace.politica.teste && automaticos.length) {
+      try {
+        await fecharMudancaAgente(base, sessao);
+        return permite("Validação, drift, testes e documentos atuais.");
+      } catch (erro) {
+        const mensagem = erro instanceof Error && !("code" in erro) ? erro.message : "Gate indisponível.";
+        return falha(mensagem.includes(comandoFechamento(sessao)) ? mensagem
+          : "Mudança pendente. " + mensagem + " Repita " + comandoFechamento(sessao) + ".");
+      }
+    }
+    const testes = automaticos.length ? " O Guard executará " + automaticos.map((etapa) => COMANDOS_AUTOMATICOS[etapa]).join(" e ") + "." : "";
+    return falha("Execute " + comandoFechamento(sessao) + " antes de concluir." + testes);
   }
 
   const destinos = normalizarEscopo(base, [...arquivos]);
@@ -301,8 +520,9 @@ export async function decidirOperacaoAgente(
   }
   await validarDestinosEscritaWorkspace(base, destinos);
   const docs = await documentacaoConferida(base, mudanca);
-  if (!leituraProntaAntesDaEdicao(docs) || vinculo.contratoHash !== await hashContratos(base, contratosDaMudanca(mudanca, docs))) {
-    return falha("Contrato ou documentos mudaram. Atualize as evidências e execute sema guard vincular novamente.");
+  if (!vinculo.alvos || vinculo.configHash !== await hashArquivoMudanca(base, CONFIG_PROJETO)
+    || !leituraProntaAntesDaEdicao(docs) || vinculo.contratoHash !== await hashContratos(base, contratosDaMudanca(mudanca, docs))) {
+    return falha("Atualize a evidência de tecnologia, contrato e documentos com sema guard vincular antes de editar.");
   }
   await salvarVinculo(base, { ...vinculo, edicaoAutorizada: true, fechamento: undefined });
   return permite("Destino conferido com a mudança e a sessão vinculadas.");

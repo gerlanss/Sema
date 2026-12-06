@@ -243,12 +243,17 @@ function validarSync(args: readonly string[]): boolean {
 }
 
 function validarGuard(args: readonly string[]): boolean {
-  const parsed = parsearArgumentos(args, { opcoes: ["--sessao", "--mudanca-id", "--teste", "--arquivo", "--sha256"], maxPosicionais: 1 });
+  const parsed = parsearArgumentos(args, {
+    opcoes: ["--sessao", "--mudanca-id", "--teste", "--arquivo", "--sha256", "--alvo"],
+    repetiveis: ["--alvo"],
+    maxPosicionais: 1,
+  });
   if (!parsed) return false;
   switch (parsed.posicionais[0] ?? "status") {
     case "agentes-on": return usaSomenteOpcoes(parsed, ["--teste"]) && Boolean(valorOpcao(parsed, "--teste"));
-    case "vincular": return usaSomenteOpcoes(parsed, ["--sessao", "--mudanca-id"])
-      && Boolean(valorOpcao(parsed, "--sessao")) && Boolean(valorOpcao(parsed, "--mudanca-id"));
+    case "vincular": return usaSomenteOpcoes(parsed, ["--sessao", "--mudanca-id", "--alvo"])
+      && Boolean(valorOpcao(parsed, "--sessao")) && Boolean(valorOpcao(parsed, "--mudanca-id"))
+      && (parsed.opcoes.get("--alvo") ?? []).every((alvo) => normalizarAlvo(alvo) !== undefined);
     case "fechar": return usaSomenteOpcoes(parsed, ["--sessao"]) && Boolean(valorOpcao(parsed, "--sessao"));
     case "gravar": return usaSomenteOpcoes(parsed, ["--sessao", "--arquivo", "--sha256"])
       && Boolean(valorOpcao(parsed, "--sessao")) && Boolean(valorOpcao(parsed, "--arquivo"))

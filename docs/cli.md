@@ -179,26 +179,31 @@ when a supported hook itself fails to launch or run. The installer reports
 configuration and trust status separately from verified enforcement.
 
 Once the client loads the hook, enforcement applies automatically in each
-workspace with a Sema configuration. A missing test runner still blocks
-completion after an edit. Configure that runner from the workspace root as its
-operator. Supply an absolute executable and its argument strings in one JSON
-array. Sema calls the executable directly and treats a nonzero exit code as a
-test failure. Nested workspaces with their own Sema configuration need their
-own runner.
+workspace with a Sema configuration. The Guard selects build and test steps
+for the bound technologies. Node uses the root package scripts, Rust runs
+`cargo test`, and Python runs pytest. Python projects with a root `tests`
+directory and no pytest configuration use that directory by default.
+
+A missing runner or failed step leaves the change pending. An operator can
+configure a custom runner in the workspace root as a JSON array containing an
+absolute executable and its arguments.
 
     sema guard agentes-on --teste <json-array-of-executable-and-arguments> --json
     sema docs-impacto --intencao <change> --arquivo <contract> --arquivo <target> --json
     sema finalizar-mudanca --mudanca-id <id> --doc-lida <read-document> --json
-    sema guard vincular --sessao <id-reported-by-hook> --mudanca-id <id> --json
+    sema guard vincular --sessao <id-reported-by-hook> --mudanca-id <id> --alvo <technology> --json
     sema guard fechar --sessao <id-reported-by-hook> --json
 
 Repeat the file and reading arguments for each scoped target and required document.
-Binding runs validation, fresh drift, impact and scaffold generation for the
-affected contracts. The scaffold stays under the managed state directory.
-Native edit calls have to match the bound targets. The finish gate verifies
-documentation, fresh drift and the configured application tests, and binds the
-result to the current scoped files. The shell hook only accepts supported
-literal read and governance commands inside an active workspace.
+Repeat `--alvo` for each selected technology, or use technologies declared in
+`sema.config.json`. Binding runs validation, fresh drift, impact and scaffold
+generation for the affected contracts and selected targets. The scaffold stays
+under the managed state directory. Native edits have to match the bound files.
+The finish gate verifies documentation, fresh drift and the applicable build
+and tests. It binds successful evidence to the current scoped files. The shell
+hook accepts supported literal read and governance commands inside an active
+workspace. After a `Stop` continuation in Codex, a still-pending change is
+reported without starting another continuation in the same turn.
 
 Claude Code uses `SessionStart`, `PreToolUse` and `Stop` in user settings.
 The installer preserves existing settings and hooks. Open a new Claude Code

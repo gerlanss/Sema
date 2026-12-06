@@ -8,6 +8,7 @@ module sema.produto.governanca_ia.execucao {
       sessao: Texto required
       fase: Texto required
       arquivos: Lista<Texto>
+      tecnologia: Texto
     }
     output {
       permitido: Booleano
@@ -16,6 +17,7 @@ module sema.produto.governanca_ia.execucao {
     rules {
       sessao deve_ser vinculada_a_mudanca_do_workspace
       arquivos deve_ser dentro_do_escopo_declarado
+      tecnologia deve_ser declarada_explicitamente_para_a_mudanca
     }
     forbidden {
       confundir_indice_com_autorizacao_de_edicao
@@ -25,6 +27,9 @@ module sema.produto.governanca_ia.execucao {
       liberar_workspace_governado_por_falta_de_agentes_json
       considerar_fechado_sem_executar_o_runner_do_projeto
       herdar_runner_de_workspace_pai_quando_houver_config_propria
+      liberar_edicao_apos_falha_de_compilacao_em_alvo_com_gerador
+      executar_comando_arbitrario_de_shell_para_build_ou_teste
+      fechar_mudanca_node_com_build_declarado_reprovado
     }
     impl {
       ts: cli.src.agent_guard.decision.decidirOperacaoAgente
@@ -40,7 +45,10 @@ module sema.produto.governanca_ia.execucao {
     guarantees {
       permitido deve_ser falso quando decisao_indisponivel
       permitido deve_ser verdadeiro somente_quando gates_aplicaveis_confirmados
-      permitido deve_ser avaliado_apos_validar_impacto_drift_e_geracao_do_scaffold
+      permitido deve_ser avaliado_apos_validar_impacto_drift_e_compilar_todos_os_alvos_declarados_com_gerador
+      permitido deve_ser falso quando o_runner_do_projeto_falhar
+      motivo deve_ser informar_correcao_e_comando_para_repetir quando o_runner_do_projeto_falhar
+      permitido deve_ser avaliado_apos_scripts_de_build_e_teste_no_workspace_node
     }
   }
 
@@ -56,6 +64,7 @@ module sema.produto.governanca_ia.execucao {
     forbidden {
       alterar_confianca_nativa_silenciosamente
       relatar_bloqueio_ativo_sem_prova_do_cliente
+      repetir_retomada_de_stop_do_codex_no_mesmo_turno
       relatar_interceptacao_nativa_bionic_sem_interface_publica
     }
     impl {

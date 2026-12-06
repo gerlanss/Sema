@@ -75,7 +75,8 @@ export async function executarHookCodex(entrada: unknown, eventoEsperado?: Event
   const cwd = dados?.cwd;
   const sessao = dados?.session_id;
   if (!dados || !evento || (eventoEsperado && evento !== eventoEsperado) ||
-      typeof cwd !== "string" || !path.isAbsolute(cwd) || typeof sessao !== "string" || !sessao) {
+      typeof cwd !== "string" || !path.isAbsolute(cwd) || typeof sessao !== "string" || !sessao ||
+      (evento === "Stop" && dados.stop_hook_active !== undefined && typeof dados.stop_hook_active !== "boolean")) {
     return bloquear(eventoEsperado ?? evento ?? "PreToolUse", motivoFalha);
   }
 
@@ -95,7 +96,12 @@ export async function executarHookCodex(entrada: unknown, eventoEsperado?: Event
         },
       };
     }
-    return decisao.permitido ? {} : bloquear(evento, decisao.motivo);
+    if (decisao.permitido) return {};
+    // O Codex já pediu uma continuação neste turno. Informe a pendência sem gerar outro prompt.
+    if (evento === "Stop" && dados.stop_hook_active === true) {
+      return { systemMessage: `SEMA: A mudança continua pendente. ${decisao.motivo}` };
+    }
+    return bloquear(evento, decisao.motivo);
   } catch {
     return bloquear(evento, motivoFalha);
   }
