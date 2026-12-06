@@ -12,7 +12,7 @@ import { extrairRotasGo, extrairSimbolosGo } from "./go-http.js";
 import { extrairRotasJava, extrairSimbolosJava } from "./java-http.js";
 import { extrairRotasPhp, extrairSimbolosPhp } from "./php-http.js";
 import { extrairParametrosCaminhoFlask, extrairRotasFlaskDecoradas } from "./python-http.js";
-import { extrairRotasRust, extrairSimbolosRust } from "./rust-http.js";
+import { analisarCodigoRust, mapearTipoRustParaSema, tiparParametrosRotaRust, type SimboloRustExtraido } from "./rust-http.js";
 import {
   extrairRotasTypeScriptHttp,
   inferirSemanticaHandlerTypeScriptHttp,
@@ -178,85 +178,110 @@ export async function importarGoBase(diretorio: string, namespaceBase: string): 
 }
 
 export async function importarRustBase(diretorio: string, namespaceBase: string): Promise<ModuloImportado[]> {
-  const arquivos = await listarArquivosRecursivos(diretorio, [".rs"]);
+  const arquivos = (await listarArquivosRecursivos(diretorio, [".rs"]))
+    .filter((arquivo) => !/(^|[\\/])target([\\/]|$)/.test(path.relative(diretorio, arquivo)))
+    .sort();
+  const fontes = new Map<string, {
+    simbolos: Map<string, SimboloRustExtraido>;
+    nomesTarefa: Map<string, string>;
+    rotas: ReturnType<typeof analisarCodigoRust>["rotas"];
+    efeitos: ReturnType<typeof descreverEfeitosPorHeuristica>;
+    databases: ReturnType<typeof inferirDatabasesPorHeuristica>;
+  }>();
   const modulos = new Map<string, ModuloImportado>();
+  const nomesDeRota = new Map<string, number>();
 
   for (const arquivo of arquivos) {
     const texto = await readFile(arquivo, "utf8");
+    const { simbolos, rotas } = analisarCodigoRust(texto);
+    fontes.set(arquivo, {
+      simbolos: new Map(simbolos.map((simbolo) => [simbolo.simbolo, simbolo])),
+      nomesTarefa: nomesTarefasRust(simbolos),
+      rotas,
+      efeitos: descreverEfeitosPorHeuristica(texto),
+      databases: inferirDatabasesPorHeuristica(texto, path.relative(diretorio, arquivo)),
+    });
+  }
+
+  for (const [arquivo, { simbolos, nomesTarefa, rotas, efeitos, databases }] of fontes) {
     const relacao = path.relative(diretorio, arquivo);
     const contextoSegmentos = inferirContextoPorArquivo(relacao);
     const nomeModulo = [namespaceBase, ...contextoSegmentos].join(".");
-    const tasks: TarefaImportada[] = [];
-    const routes: RotaImportada[] = [];
-
-    for (const simbolo of extrairSimbolosRust(texto)) {
-      const taskNome = paraSnakeCase(simbolo.simbolo.split(".").at(-1) ?? simbolo.simbolo);
-      tasks.push({
-        nome: taskNome,
+    const tasks: TarefaImportada[] = [...simbolos.values()].map((simbolo) => {
+      const tipoSaida = mapearTipoRustParaSema(simbolo.retorno);
+      return {
+        nome: nomesTarefa.get(simbolo.simbolo)!,
         resumo: `Task importada automaticamente de ${relacao}#${simbolo.simbolo}.`,
         input: simbolo.parametros.map((parametro) => ({
           nome: paraSnakeCase(parametro.nome),
-          tipo: mapearTipoBackendParaSema(parametro.tipoTexto),
+          tipo: mapearTipoRustParaSema(parametro.tipoTexto),
           obrigatorio: parametro.obrigatorio,
         })),
-        output: criarCampoResultadoBackend(simbolo.retorno),
+        output: tipoSaida === "Vazio" ? [] : [{ nome: "resultado", tipo: tipoSaida, obrigatorio: false }],
         errors: [],
-        effects: descreverEfeitosPorHeuristica(texto),
+        effects: [...efeitos],
         impl: { rust: caminhoImplGenerico(diretorio, arquivo, simbolo.simbolo) },
         origemArquivo: relacao,
         origemSimbolo: simbolo.simbolo,
-      });
-    }
+      };
+    });
 
     acumularModuloImportado(modulos, criarModuloImportadoSimples(
-      nomeModulo,
-      `Rascunho Sema importado automaticamente de ${relacao}.`,
-      tasks,
-      routes,
-      [],
-      inferirDatabasesPorHeuristica(texto, relacao),
+      nomeModulo, `Rascunho Sema importado automaticamente de ${relacao}.`, tasks, [], [], databases,
     ));
 
-    for (const rota of extrairRotasRust(texto)) {
-      const simboloLimpo = rota.simbolo.replace(/::/g, ".");
-      const nomeSimbolo = simboloLimpo.split(".").at(-1) ?? simboloLimpo;
-      const arquivoAlvo = await resolverArquivoRustParaSimbolo(diretorio, relacao, simboloLimpo);
+    for (const rota of rotas) {
+      const assinaturaLocal = simbolos.get(rota.simbolo);
+      const arquivoAlvo = assinaturaLocal ? arquivo : await resolverArquivoRustParaSimbolo(diretorio, relacao, rota.simbolo);
       const relacaoAlvo = path.relative(diretorio, arquivoAlvo);
+      const fonteAlvo = fontes.get(arquivoAlvo);
+      const nomeCurto = rota.simbolo.split(".").at(-1)!;
+      const assinatura = assinaturaLocal ?? fonteAlvo?.simbolos.get(nomeCurto);
+      const simbolo = assinatura?.simbolo ?? nomeCurto;
+      const taskNome = fonteAlvo?.nomesTarefa.get(simbolo) ?? paraSnakeCase(nomeCurto);
       const moduloAlvo = [namespaceBase, ...inferirContextoPorArquivo(relacaoAlvo)].join(".");
-      const taskNome = paraSnakeCase(rota.simbolo.split(".").at(-1) ?? rota.simbolo);
+      const input = camposDeParametrosRotaBackend(tiparParametrosRotaRust(rota.caminho, assinatura));
+      const tipoSaida = mapearTipoRustParaSema(assinatura?.retorno);
+      const output: TarefaImportada["output"] = [{ nome: "resultado", tipo: tipoSaida === "Vazio" ? "Json" : tipoSaida, obrigatorio: false }];
+      const baseNomeRota = `${taskNome}_publico`;
+      const chaveNome = `${moduloAlvo}:${baseNomeRota}`;
+      const numero = (nomesDeRota.get(chaveNome) ?? 0) + 1;
+      nomesDeRota.set(chaveNome, numero);
       const task: TarefaImportada = {
         nome: taskNome,
         resumo: `Task HTTP Axum importada automaticamente de ${relacao}#${rota.simbolo}.`,
-        input: camposDeParametrosRotaBackend(rota.parametros),
-        output: [{ nome: "resultado", tipo: "Json", obrigatorio: false }],
+        input,
+        output,
         errors: [],
         effects: [{ categoria: "consulta", alvo: "http", criticidade: "media" }],
-        impl: { rust: caminhoImplGenerico(diretorio, arquivoAlvo, nomeSimbolo) },
+        impl: { rust: caminhoImplGenerico(diretorio, arquivoAlvo, simbolo) },
         origemArquivo: relacaoAlvo,
-        origemSimbolo: nomeSimbolo,
+        origemSimbolo: simbolo,
       };
       const route: RotaImportada = {
-        nome: `${taskNome}_publico`,
+        nome: numero === 1 ? baseNomeRota : `${baseNomeRota}_${numero}`,
         resumo: `Rota Axum importada automaticamente de ${relacao}#${rota.simbolo}.`,
         metodo: rota.metodo,
         caminho: rota.caminho,
         task: taskNome,
-        input: camposDeParametrosRotaBackend(rota.parametros),
-        output: [{ nome: "resultado", tipo: "Json", obrigatorio: false }],
+        input,
+        output,
         errors: [],
       };
       acumularModuloImportado(modulos, criarModuloImportadoSimples(
-        moduloAlvo,
-        `Rascunho Sema importado automaticamente de ${relacaoAlvo}.`,
-        [task],
-        [route],
-        [],
-        inferirDatabasesPorHeuristica(texto, relacao),
+        moduloAlvo, `Rascunho Sema importado automaticamente de ${relacaoAlvo}.`, [task], [route], [], databases,
       ));
     }
   }
 
   return [...modulos.values()];
+}
+
+function nomesTarefasRust(simbolos: SimboloRustExtraido[]): Map<string, string> {
+  const nomes = simbolos.map(({ simbolo }) => ({ simbolo, curto: paraSnakeCase(simbolo.split(".").at(-1)!) }));
+  const contagem = new Map<string, number>();
+  for (const { curto } of nomes) contagem.set(curto, (contagem.get(curto) ?? 0) + 1);
+  return new Map(nomes.map(({ simbolo, curto }) => [simbolo, contagem.get(curto) === 1 ? curto : paraSnakeCase(simbolo.replaceAll(".", "_"))]));
 }
 
 export async function importarCppBase(diretorio: string, namespaceBase: string): Promise<ModuloImportado[]> {

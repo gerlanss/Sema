@@ -141,6 +141,7 @@ module sema.produto.cli_init_templates {
     vinculos {
       arquivo: "pacotes/cli/src/initCommand.ts"
       arquivo: "pacotes/cli/src/initTemplatesBase.ts"
+      arquivo: "pacotes/cli/src/initTemplatesRuntime.ts"
       arquivo: "pacotes/cli/src/initProjectPlan.ts"
       arquivo: "testes/integracao/init-sem-dominio.test.ts"
       arquivo: "pacotes/cli/src/agentEntryPoints.ts"
@@ -193,6 +194,19 @@ module sema.produto.cli_init_templates {
           codex_entrypoint: verdadeiro
           cli_local_sem_autorizacao: verdadeiro
           entrypoints_legados_limpos: verdadeiro
+        }
+      }
+      caso "configura Rust e isola a demonstracao Axum compilavel" {
+        given {
+          template_nome: "rust-axum-api"
+          base_projeto: "."
+        }
+
+        expect {
+          sucesso: verdadeiro
+          contrato_inicial: falso
+          alvo_padrao: "rust"
+          cargo_exemplo: "exemplos/templates/rust-axum-api/Cargo.toml"
         }
       }
       caso "preserva arquivos existentes sem force" {

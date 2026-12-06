@@ -1,6 +1,6 @@
 module sema.produto.fronteira_repositorios.empacotamento {
   docs {
-    resumo: "Fabrica a CLI publica local-only por uma unica rota, em stage privado por execucao. Toda escrita fica sob raiz de destino canonica e revalidada por identidade, rejeita reparse antes de criar e publica por temporario exclusivo com fsync no volume de saida seguido de hardlink local no-replace. O tarball leva os 12 runtimes, docs, exemplos, skill e postinstall, mas nenhum lifecycle CAS, source map, segredo ou billing. A protecao contra swap ativo e fail-closed best-effort porque Node nao oferece openat/linkat por dirfd."
+    resumo: "Fabrica a CLI publica local-only por uma unica rota, em stage privado por execucao. Toda escrita fica sob raiz de destino canonica e revalidada por identidade, rejeita reparse antes de criar e publica por temporario exclusivo com fsync no volume de saida seguido de hardlink local no-replace. O tarball leva os 13 runtimes, docs, exemplos, skill e postinstall, mas nenhum lifecycle CAS, source map, segredo ou billing. A protecao contra swap ativo e fail-closed best-effort porque Node nao oferece openat/linkat por dirfd."
     arquivo: "contratos/sema/fronteira_repositorios.sema"
     arquivo: "contratos/sema/fronteira_repositorios_empacotamento_postinstall.sema"
     arquivo: "contratos/sema/fronteira_repositorios_empacotamento_smoke.sema"
@@ -92,7 +92,7 @@ module sema.produto.fronteira_repositorios.empacotamento {
       deixar_tarball_parcial_apos_fault
       deixar_stage_privado_residual
       deixar_temporario_de_publicacao_residual
-      omitir_qualquer_um_dos_12_runtimes
+      omitir_qualquer_um_dos_13_runtimes
       omitir_docs_exemplos_skill_ou_postinstall
       omitir_adaptadores_de_governanca_e_escritor_isolado
       empacotar_prepack_postpack_guard_ou_codigo_cas_no_tarball
@@ -148,7 +148,7 @@ module sema.produto.fronteira_repositorios.empacotamento {
       pacote_gerado deve_ser derivado_de_stage_privado_unico
       pacote_gerado deve_ser fabricado_com_npm_pack_ignore_scripts
       pacote_gerado deve_ser publicado_sem_overwrite
-      pacote_gerado deve_ser completo_com_12_runtimes
+      pacote_gerado deve_ser completo_com_13_runtimes
       pacote_gerado deve_ser conter_docs_exemplos_skill_e_postinstall
       pacote_gerado deve_ser livre_de_lifecycle_cas
       pacote_gerado deve_ser copiado_sem_reparse_e_com_identidade_revalidada
@@ -180,7 +180,7 @@ module sema.produto.fronteira_repositorios.empacotamento {
           cli_sem_autorizacao_local: verdadeiro
           launcher_absoluto_empacotado: verdadeiro
           skill_sema_empacotada: verdadeiro
-          runtimes_empacotados: 12
+          runtimes_empacotados: 13
           source_maps_empacotados: 0
           segredos_empacotados: 0
           billing_empacotado: falso

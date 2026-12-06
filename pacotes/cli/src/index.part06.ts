@@ -143,8 +143,11 @@ export async function comandoCompilar(
   const artefatosGeradosAcimaDoLimite: ArtefatoGeradoAcimaDoLimite[] = [];
   for (const modulo of modulos) {
     const ir = garantirIr(modulo.resultado, modulo.caminho);
-    const arquivos = aplicarEstruturaSaida(gerarArquivosPorAlvo(ir, alvo, framework), ir, estrutura);
-    const escrita = await escreverArquivos(saida, arquivos, { artefatoGerado: true });
+    const arquivos = aplicarEstruturaSaida(gerarArquivosPorAlvo(ir, alvo, framework), ir, estrutura, alvo);
+    const isolados = alvo === "rust" && estrutura === "flat" && modulos.length > 1
+      ? arquivos.map((arquivo) => ({ ...arquivo, caminhoRelativo: path.join(ir.nome, arquivo.caminhoRelativo) }))
+      : arquivos;
+    const escrita = await escreverArquivos(saida, isolados, { artefatoGerado: true });
     artefatosGeradosAcimaDoLimite.push(...escrita.artefatosGeradosAcimaDoLimite);
   }
   const avisoGerados = formatarAvisoArtefatosGeradosAcimaDoLimite(artefatosGeradosAcimaDoLimite);

@@ -88,6 +88,7 @@ const FONTES_POR_ALVO_SUPORTADO: Record<string, AlvoGeracao[]> = {
   lua: ["lua"],
   php: ["php"],
   cpp: ["cpp"],
+  rust: ["rust"],
 };
 
 export function alvosSuportadosPelaStack(fontesLegado: string[] | undefined): AlvoGeracao[] | undefined {
@@ -286,7 +287,7 @@ export async function comandoTestar(
     return 1;
   }
   const ir = garantirIr(resultado, arquivo);
-  const arquivos = aplicarEstruturaSaida(gerarArquivosPorAlvo(ir, alvo, framework), ir, estrutura);
+  const arquivos = aplicarEstruturaSaida(gerarArquivosPorAlvo(ir, alvo, framework), ir, estrutura, alvo);
   const escrita = await escreverArquivos(saida, arquivos, { artefatoGerado: true });
   const avisoGerados = formatarAvisoArtefatosGeradosAcimaDoLimite(escrita.artefatosGeradosAcimaDoLimite);
   if (avisoGerados) {
@@ -311,13 +312,32 @@ export function imprimirResumoVerificacao(resumos: ResumoModuloVerificacao[]): v
       totalArquivos += alvo.arquivosGerados;
       totalTestes += alvo.quantidadeTestes;
       totalAlvos += 1;
+      const casosDeclarados = alvo.quantidadeCasosDeclarados === undefined ? "" : ` casos_declarados=${alvo.quantidadeCasosDeclarados}`;
       console.log(
-        `  alvo=${alvo.alvo} framework=${alvo.framework} estrutura=${alvo.estrutura} status=${alvo.sucesso ? "ok" : "falhou"} arquivos=${alvo.arquivosGerados} testes=${alvo.quantidadeTestes}${alvo.testesExecutados ? "" : " (skip)"}${alvo.tipoEvidencia ? ` evidencia=${alvo.tipoEvidencia} (não comprova produção)` : ""} saida=${alvo.pastaSaida}`,
+        `  alvo=${alvo.alvo} framework=${alvo.framework} estrutura=${alvo.estrutura} status=${alvo.sucesso ? "ok" : "falhou"} arquivos=${alvo.arquivosGerados} testes=${alvo.quantidadeTestes}${alvo.testesExecutados ? "" : " (skip)"}${casosDeclarados}${alvo.tipoEvidencia ? ` evidencia=${alvo.tipoEvidencia} (não comprova produção)` : ""} saida=${alvo.pastaSaida}`,
       );
     }
   }
 
   console.log(`Totais: modulos=${resumos.length} alvos=${totalAlvos} arquivos=${totalArquivos} testes=${totalTestes}`);
+}
+
+function detalhesEvidenciaVerificacao(
+  alvo: AlvoGeracao,
+  ir: IrModulo,
+  preservarImplementacao?: boolean,
+): Pick<ResumoAlvoVerificacao, "quantidadeCasosDeclarados" | "tipoEvidencia" | "implementacaoExternaExecutada"> {
+  if (alvo === "python") {
+    return evidenciaPython(preservarImplementacao);
+  }
+  if (alvo === "rust") {
+    return {
+      quantidadeCasosDeclarados: ir.tasks.reduce((total, task) => total + task.tests.length, 0),
+      tipoEvidencia: "andaime_demonstrativo",
+      implementacaoExternaExecutada: false,
+    };
+  }
+  return {};
 }
 
 export async function comandoVerificar(
@@ -334,9 +354,7 @@ export async function comandoVerificar(
     return 1;
   }
 
-  const alvos = opcoes.alvo
-    ? [opcoes.alvo as AlvoGeracao]
-    : resolverAlvosVerificacao(contextoProjeto.configCarregada);
+  const alvos = resolverAlvosVerificacao(contextoProjeto.configCarregada, opcoes.alvo);
   const testesNaoExecutaveis = diagnosticos.filter(item => item.codigo === "SEM125");
   if (alvos.includes("python") && testesNaoExecutaveis.length > 0) {
     console.error(formatarDiagnosticos(testesNaoExecutaveis));
@@ -383,7 +401,8 @@ export async function comandoVerificar(
     const conteudoContrato = await readFile(modulo.caminho, "utf8").catch(() => "");
     for (const configuracaoAlvo of configuracoesAlvo) {
       const { alvo, framework, estrutura } = configuracaoAlvo;
-      const pastaAlvo = path.join(baseSaida, alvo, nomeSubpastaModulo(modulo.caminho));
+      const evidencia = detalhesEvidenciaVerificacao(alvo, ir, opcoes.preservarImplementacao);
+      const pastaAlvo = path.join(baseSaida, alvo, alvo === "rust" ? ir.nome : nomeSubpastaModulo(modulo.caminho));
       const chave = calcularChaveVerificacao({
         versaoCli: pacoteCli.version,
         versaoNode: process.versions.node ?? "",
@@ -405,7 +424,7 @@ export async function comandoVerificar(
           estrutura,
           testesExecutados: false,
           origem: "cache",
-          ...(alvo === "python" ? { tipoEvidencia: "andaime_demonstrativo" as const, implementacaoExternaExecutada: false } : {}),
+          ...evidencia,
         });
         if (!emCache.sucesso) {
           imprimirResumoVerificacao([...resumos, resumoModulo]);
@@ -414,7 +433,7 @@ export async function comandoVerificar(
         }
         continue;
       }
-      const arquivos = aplicarEstruturaSaida(gerarArquivosPorAlvo(ir, alvo, framework), ir, estrutura);
+      const arquivos = aplicarEstruturaSaida(gerarArquivosPorAlvo(ir, alvo, framework), ir, estrutura, alvo);
       const preparacao = opcoes.preservarImplementacao ? await prepararImplementacaoPythonLocal(pastaAlvo, arquivos) : { arquivosParaEscrita: arquivos };
       if (preparacao.erro) {
         console.error(preparacao.erro);
@@ -431,6 +450,7 @@ export async function comandoVerificar(
         modulo: ir.nome,
         sucesso: execucao.codigoSaida === 0,
         quantidadeTestes: execucao.quantidadeTestes,
+        quantidadeCasosDeclarados: evidencia.quantidadeCasosDeclarados,
         testesExecutados,
         arquivosGerados: arquivos.map((arquivo) => arquivo.caminhoRelativo),
         geradoEm: new Date().toISOString(),
@@ -445,7 +465,7 @@ export async function comandoVerificar(
         estrutura,
         testesExecutados,
         origem: "executado",
-        ...(alvo === "python" ? evidenciaPython(opcoes.preservarImplementacao) : {}),
+        ...evidencia,
       });
       if (execucao.codigoSaida !== 0) {
         imprimirResumoVerificacao([...resumos, resumoModulo]);
@@ -485,9 +505,7 @@ export async function comandoVerificarJson(
     return 1;
   }
 
-  const alvos = opcoes.alvo
-    ? [opcoes.alvo as AlvoGeracao]
-    : resolverAlvosVerificacao(contextoProjeto.configCarregada);
+  const alvos = resolverAlvosVerificacao(contextoProjeto.configCarregada, opcoes.alvo);
   const testesNaoExecutaveis = diagnosticos.filter(item => item.codigo === "SEM125");
   if (alvos.includes("python") && testesNaoExecutaveis.length > 0) {
     console.log(JSON.stringify({
@@ -554,7 +572,8 @@ export async function comandoVerificarJson(
 
     for (const configuracaoAlvo of configuracoesAlvo) {
       const { alvo, framework, estrutura } = configuracaoAlvo;
-      const pastaAlvo = path.join(baseSaida, alvo, nomeSubpastaModulo(modulo.caminho));
+      const evidencia = detalhesEvidenciaVerificacao(alvo, ir, opcoes.preservarImplementacao);
+      const pastaAlvo = path.join(baseSaida, alvo, alvo === "rust" ? ir.nome : nomeSubpastaModulo(modulo.caminho));
       const chave = calcularChaveVerificacao({
         versaoCli: pacoteCli.version,
         versaoNode: process.versions.node ?? "",
@@ -576,7 +595,7 @@ export async function comandoVerificarJson(
           estrutura,
           testesExecutados: false,
           origem: "cache",
-          ...(alvo === "python" ? { tipoEvidencia: "andaime_demonstrativo" as const, implementacaoExternaExecutada: false } : {}),
+          ...evidencia,
         });
         resumoModulo.saidaTestes.push({ alvo, stdout: "", stderr: `resultado reutilizado do cache de verificacao (chave ${chave.slice(0, 12)})` });
         if (!emCache.sucesso) {
@@ -584,7 +603,7 @@ export async function comandoVerificarJson(
         }
         continue;
       }
-      const arquivos = aplicarEstruturaSaida(gerarArquivosPorAlvo(ir, alvo, framework), ir, estrutura);
+      const arquivos = aplicarEstruturaSaida(gerarArquivosPorAlvo(ir, alvo, framework), ir, estrutura, alvo);
       const preparacao = opcoes.preservarImplementacao ? await prepararImplementacaoPythonLocal(pastaAlvo, arquivos) : { arquivosParaEscrita: arquivos };
       if (preparacao.erro) {
         console.log(JSON.stringify({ comando: "verificar", sucesso: false, erro: preparacao.erro, modulos: resumos, totais: { modulos: resumos.length, alvos: 0, arquivos: 0, testes: 0 } }));
@@ -601,6 +620,7 @@ export async function comandoVerificarJson(
         modulo: ir.nome,
         sucesso: execucao.codigoSaida === 0,
         quantidadeTestes: execucao.quantidadeTestes,
+        quantidadeCasosDeclarados: evidencia.quantidadeCasosDeclarados,
         testesExecutados,
         arquivosGerados: arquivos.map((arquivo) => arquivo.caminhoRelativo),
         geradoEm: new Date().toISOString(),
@@ -615,7 +635,7 @@ export async function comandoVerificarJson(
         estrutura,
         testesExecutados,
         origem: "executado",
-        ...(alvo === "python" ? evidenciaPython(opcoes.preservarImplementacao) : {}),
+        ...evidencia,
       });
       resumoModulo.saidaTestes.push({ alvo, stdout: execucao.saidaPadrao, stderr: execucao.saidaErro });
       if (execucao.codigoSaida !== 0) {

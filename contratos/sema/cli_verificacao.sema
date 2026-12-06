@@ -38,13 +38,6 @@ module sema.produto.cli_verificacao {
       retencao: "30d"
       motivo: obrigatorio
     }
-    execucao {
-      idempotencia: verdadeiro
-      timeout: "120s"
-      retry: "nenhum"
-      compensacao: "manter implementacao e reprovar testes divergentes"
-      criticidade_operacional: media
-    }
     forbidden {
       sobrescrever_implementacao_no_modo_preservar
       reaproveitar_cache_no_modo_preservar
@@ -67,6 +60,13 @@ module sema.produto.cli_verificacao {
       arquivo: "docs/testing.md"
       simbolo: cli.src.verificacao_python_local.prepararImplementacaoPythonLocal
     }
+    execucao {
+      idempotencia: verdadeiro
+      timeout: "120s"
+      retry: "nenhum"
+      compensacao: "manter implementacao e reprovar testes divergentes"
+      criticidade_operacional: media
+    }
     guarantees {
       implementacao_preservada == verdadeiro
       testes_regenerados == verdadeiro
@@ -75,8 +75,15 @@ module sema.produto.cli_verificacao {
     }
     tests {
       caso "preservacao explicita regenera testes sem cache" {
-        given { pasta_saida: ".tmp/verificar/python/demo" preservacao_explicita: verdadeiro }
-        expect { sucesso: verdadeiro implementacao_preservada: verdadeiro }
+        given {
+          pasta_saida: ".tmp/verificar/python/demo"
+          preservacao_explicita: verdadeiro
+        }
+
+        expect {
+          sucesso: verdadeiro
+          implementacao_preservada: verdadeiro
+        }
       }
     }
   }
@@ -101,6 +108,7 @@ module sema.produto.cli_verificacao {
     rules {
       alvo_explicito deve_ser alvo_de_geracao_valido_quando_presente
       alvo_explicito deve_ser unico_quando_presente
+      alvo_explicito deve_ser normalizado_para_alvo_canonico_quando_presente
       sem_cache deve_ser respeitado_como_execucao_completa
     }
     authz {
@@ -141,6 +149,8 @@ module sema.produto.cli_verificacao {
       esconder_origem_cache_no_resumo
       reportar_sucesso_de_cache_como_execucao_fresca
       bloquear_verificacao_por_aviso_de_stack
+      substituir_alvo_explicito_invalido_por_outro_gerador
+      contar_smoke_rust_sem_casos_declarados_como_evidencia_de_comportamento_no_drift
     }
     impl {
       ts: cli.src.verificacao_cache.calcularChaveVerificacao
@@ -148,10 +158,12 @@ module sema.produto.cli_verificacao {
     vinculos {
       arquivo: "pacotes/cli/src/verificacaoCache.ts"
       arquivo: "pacotes/cli/src/index.part07.ts"
+      arquivo: "pacotes/cli/src/projetoResolucao.ts"
       arquivo: "pacotes/cli/src/drift.part04.ts"
       arquivo: "pacotes/cli/src/initTemplatesBase.ts"
       arquivo: "testes/unidade/verificacao-cache.test.ts"
       simbolo: cli.src.verificacao_cache.calcularChaveVerificacao
+      simbolo: cli.src.projeto_resolucao.resolverAlvosVerificacao
     }
     execucao {
       idempotencia: verdadeiro

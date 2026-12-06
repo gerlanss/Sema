@@ -172,15 +172,19 @@ independent product and is not affiliated with or endorsed by OpenAI.
 
 ## Agent enforcement
 
-The global npm lifecycle prepares detected Codex, OpenCode and DeepSeek Harness
-integrations. Open a fresh agent session after installation. Review the hook in
+The global npm lifecycle prepares integrations for detected Codex, OpenCode,
+DeepSeek Harness and Claude Code installations. Open a fresh agent session after installation. Review the hook in
 Codex using Settings → Hooks or /hooks. Codex CLI 0.173.0 introduced blocking
 when a supported hook itself fails to launch or run. The installer reports
 configuration and trust status separately from verified enforcement.
 
-Enable the policy from an adopted workspace as its operator. Supply an absolute
-test executable with argument strings in one JSON array. Sema runs that command
-directly without a shell. Use a runner that reports failure with a nonzero exit code.
+Once the client loads the hook, enforcement applies automatically in each
+workspace with a Sema configuration. A missing test runner still blocks
+completion after an edit. Configure that runner from the workspace root as its
+operator. Supply an absolute executable and its argument strings in one JSON
+array. Sema calls the executable directly and treats a nonzero exit code as a
+test failure. Nested workspaces with their own Sema configuration need their
+own runner.
 
     sema guard agentes-on --teste <json-array-of-executable-and-arguments> --json
     sema docs-impacto --intencao <change> --arquivo <contract> --arquivo <target> --json
@@ -195,6 +199,10 @@ Native edit calls have to match the bound targets. The finish gate verifies
 documentation, fresh drift and the configured application tests, and binds the
 result to the current scoped files. The shell hook only accepts supported
 literal read and governance commands inside an active workspace.
+
+Claude Code uses `SessionStart`, `PreToolUse` and `Stop` in user settings.
+The installer preserves existing settings and hooks. Open a new Claude Code
+session to load the hooks.
 
 OpenCode 1.14 uses the native tool hook for writes. Its chat termination has no
 supported interception point. Harness uses its final ToolGuard for tool calls
@@ -245,7 +253,7 @@ gate.
 - `sema docs-impacto`: identify docs that must be read or updated.
 - `sema finalizar-mudanca`: check reading declarations and hashes for the scope saved by `docs-impacto`; use `--mudanca-id`. Does not run or replace validation, drift or application tests.
 - `sema compilar`: generate code from contracts.
-- `sema testar`: generate, compile, and execute local contract tests, including `dotnet` and `cpp`.
+- `sema testar`: generate, compile, and execute local contract tests, including `dotnet`, `cpp` and `rust`.
 - `sema verificar`: run the final local verification bundle.
 - `sema contexto-ia`: build local AI context from a contract.
 - `sema sync-codex`: create or refresh the official `AGENTS.md` entrypoint.
@@ -261,8 +269,24 @@ live in the operating system's user-cache directory outside the workspace, and
 the final links, diagnostics, score, and success decision are always recomputed.
 
 Generation targets are `typescript`, `python`, `php`, `dart`, `lua`,
-`javascript`, `html`, `css`, `dotnet`, and `cpp`. The aliases `cs` and
-`csharp` select `dotnet`; `c++`, `cxx`, and `cc` select `cpp`.
+`javascript`, `html`, `css`, `dotnet`, `cpp` and `rust`. `cs` and `csharp`
+select `dotnet`. `c++`, `cxx` and `cc` select `cpp`. `rs` selects `rust`.
+
+Use `sema compilar contratos/app.sema --alvo rust --saida .tmp/app-rust`
+to generate a Cargo crate. `sema testar` and `sema verificar` execute its
+contract tests with local Cargo. Generated contracts can validate inputs and
+outputs. Implement the remaining behavior in `src/implementacao.rs` and run `cargo test` in the crate you edited.
+
+`sema iniciar --template rust-axum-api` sets Rust as the default target and
+puts the runnable Axum crate in `exemplos/templates/rust-axum-api`. Run
+`cargo test` or `cargo run` from that directory. The main project starts
+with its own empty contract directory.
+
+`sema importar rust` scans common function signatures and literal Axum routes,
+including locally composed `nest` and `merge` routers. Drift checks Rust
+implementation links and the HTTP method and path independently. Signature
+equivalence, macro expansion, Cargo feature selection and dynamic router
+construction still need checks with the Rust toolchain and application tests.
 Native targets are opt-in in `sema.config.json.alvos` for project-wide
 verification because they require local compiler toolchains.
 

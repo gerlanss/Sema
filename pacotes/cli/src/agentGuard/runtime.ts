@@ -2,11 +2,11 @@
 // Descrição: Traduz chamadas nativas em decisões de governança.
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import { decidirOperacaoAgente, localizarPoliticaAgente, type DecisaoAgente } from "./decision.js";
+import { CONFIGURAR_TESTE_AGENTE, decidirOperacaoAgente, localizarPoliticaAgente, type DecisaoAgente } from "./decision.js";
 import { validarSintaxeInvocacaoPublica } from "../cliGrammar.js";
 
 export interface EventoAgente {
-  cliente: "codex" | "opencode" | "harness";
+  cliente: "claude" | "codex" | "opencode" | "harness";
   cwd: string;
   sessao: string;
   fase: "inicio" | "ler" | "shell" | "editar" | "finalizar" | "desconhecido";
@@ -36,7 +36,8 @@ export function arquivosApplyPatch(texto: string): string[] {
 }
 
 const COMANDOS_SEMA = new Set([
-  "sessao", "resumo", "inspecionar", "docs-impacto", "validar", "impacto", "drift", "finalizar-mudanca",
+  "sessao", "resumo", "inspecionar", "docs-impacto", "validar", "impacto", "drift", "finalizar-mudanca", "sync-codex",
+  "descobrir", "diagnosticos", "doctor", "capabilities",
 ]);
 
 /**
@@ -57,7 +58,10 @@ function comandoSemaPermitido(comando: string, sessao: string): boolean {
     return Boolean(operacao) && !operacao!.startsWith("-");
   if ((bin === "cat" || bin === "rg") && sub === "--" && args.length >= 3) return true;
   if (bin === "rg" && sub === "--files" && args.length === 2) return true;
-  if (bin !== "sema" || !sub || args.some((arg) => /^(?:--force|--criar-ausentes|--saida|-s)(?:=|$)/u.test(arg))) return false;
+  if (bin !== "sema" || !sub) return false;
+  if (args.includes("--help") || args.includes("-h")) return true;
+  if (sub === "--version") return args.length === 2;
+  if (args.some((arg) => /^(?:--force|--criar-ausentes|--saida|-s)(?:=|$)/u.test(arg))) return false;
   if (sub === "guard") {
     return (operacao === "vincular" || operacao === "fechar")
       && args[args.indexOf("--sessao") + 1] === sessao
@@ -66,7 +70,7 @@ function comandoSemaPermitido(comando: string, sessao: string): boolean {
   return COMANDOS_SEMA.has(sub) && validarSintaxeInvocacaoPublica(args.slice(1)).dispatchPermitido;
 }
 
-async function politicaDoDestino(arquivo: string) {
+export async function politicaDoDestino(arquivo: string): ReturnType<typeof localizarPoliticaAgente> {
   let diretorio = path.dirname(arquivo);
   for (;;) {
     try {
@@ -88,12 +92,12 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
     if (evento.fase === "editar") {
       for (const arquivo of arquivos ?? []) {
         const destino = await politicaDoDestino(arquivo);
-        if (destino?.politica.ativo && destino.base !== workspace?.base) {
+        if (destino && destino.base !== workspace?.base) {
           return { permitido: false, ativo: true, motivo: "A edição precisa partir de uma sessão no workspace protegido." };
         }
       }
     }
-    if (!workspace?.politica.ativo) return { permitido: true, ativo: false, motivo: "Governança por hooks desativada neste workspace." };
+    if (!workspace) return { permitido: true, ativo: false, motivo: "Nenhum workspace governado pelo Sema localizado." };
     const sessao = evento.cliente + ":" + evento.sessao;
     if (evento.fase === "inicio") {
       return {
@@ -101,7 +105,8 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
         ativo: true,
         motivo: "Sema ativo. Registre a mudança por docs-impacto, declare as leituras e execute "
           + "sema guard vincular --sessao " + sessao + " --mudanca-id <id> --json. "
-          + "Encerre os gates com sema guard fechar --sessao " + sessao + " --json.",
+          + "Encerre os gates com sema guard fechar --sessao " + sessao + " --json."
+          + (workspace.politica.teste ? "" : " " + CONFIGURAR_TESTE_AGENTE),
       };
     }
     if (evento.fase === "ler") return { permitido: true, ativo: true, motivo: "Ferramenta de leitura conhecida." };

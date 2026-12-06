@@ -20,6 +20,12 @@ import { calcularRiscoOperacional, chaveCaminhoCanonicoDrift, encontrarAncoraSup
 import { resolverPersistenciaLocalPorTask } from "./drift.part08.js";
 import { escolherRotasEsperadas, normalizarCaminhoRota, ordenarCandidatos, sugerirCandidatosParaImpl, sugerirCandidatosParaTaskSemImpl } from "./drift.part09.js";
 import { coletarVinculosIr, extrairRecursosEsperados, resolverRecursoEsperado } from "./drift.part10.js";
+import { normalizarCaminhoRust } from "./rust-http.js";
+function caminhoRotaCorresponde(rota: RotaResolvida, esperado: string): boolean {
+  const normalizar = rota.origem === "rust" ? normalizarCaminhoRust : normalizarCaminhoRota;
+  return normalizar(rota.caminho) === normalizar(esperado);
+}
+
 export interface GuardrailsTaskDrift {
   publica: boolean;
   sensivel: boolean;
@@ -443,7 +449,8 @@ export function analisarModulosSelecionadosDrift(estado: EstadoAnaliseModulosDri
         },
         tests: [],
       }, contexto.fontesLegado);
-      if (!esperadas.length || !route.metodo || !route.caminho) {
+      const caminhoEsperado = route.caminho;
+      if (!esperadas.length || !route.metodo || !caminhoEsperado) {
         continue;
       }
       const encontradas = todasRotasIndexadas.filter((rotaResolvida) =>
@@ -456,7 +463,7 @@ export function analisarModulosSelecionadosDrift(estado: EstadoAnaliseModulosDri
         && esperadas.includes(rotaResolvida.origem));
       const combina = encontradas.some((rotaResolvida) =>
         rotaResolvida.metodo === route.metodo
-        && normalizarCaminhoRota(rotaResolvida.caminho) === normalizarCaminhoRota(route.caminho));
+        && caminhoRotaCorresponde(rotaResolvida, caminhoEsperado));
       if (!combina) {
         const registro = {
           modulo: ir.nome,
@@ -533,7 +540,7 @@ export function analisarModulosSelecionadosDrift(estado: EstadoAnaliseModulosDri
         }
       } else if (superficieDeclarada) {
         const rota = todasRotasIndexadas.find((rotaResolvida) =>
-          normalizarCaminhoRota(rotaResolvida.caminho) === normalizarCaminhoRota(superficieDeclarada));
+          caminhoRotaCorresponde(rotaResolvida, superficieDeclarada));
         if (rota) {
           registro.status = "resolvido";
           registro.confianca = "alta";

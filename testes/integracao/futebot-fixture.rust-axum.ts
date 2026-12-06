@@ -1,5 +1,5 @@
 // SEMA-GOVERNED: sema.governanca_ia_contexto
-// Descricao: fixture Futebot particionado; consulte contratos/sema/governanca_ia_contexto.sema antes de editar.
+// Descrição: fixture Cargo/Axum para integração de importação e drift.
 
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +10,15 @@ export async function criarProjetoRustAxum(base: string): Promise<void> {
     mkdir(path.join(base, "contratos"), { recursive: true }),
     mkdir(path.join(base, "src"), { recursive: true }),
   ]);
+
+  await escrever(base, "Cargo.toml", `[package]
+name = "sema_axum_import_fixture"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.8"
+`);
 
   await escrever(
     base,
@@ -30,10 +39,20 @@ export async function criarProjetoRustAxum(base: string): Promise<void> {
 
 mod handlers;
 
+fn health_routes() -> Router {
+    Router::new().route(
+        "/{id}",
+        get(crate::handlers::health),
+    )
+}
+
 fn app() -> Router {
-    Router::new()
-        .route("/health/{id}", get(handlers::health))
-        .route("/health/refresh", post(handlers::refresh))
+    let refresh = Router::new().route("/refresh", post(handlers::refresh));
+    Router::new().nest("/health", health_routes().merge(refresh))
+}
+
+fn main() {
+    let _app = app();
 }
 `,
   );
@@ -41,7 +60,12 @@ fn app() -> Router {
   await escrever(
     base,
     "src/handlers.rs",
-    `pub async fn health() -> &'static str {
+    `use axum::extract::Path;
+
+pub async fn health(
+    Path(id): Path<u64>,
+) -> &'static str {
+    let _ = id;
     "ok"
 }
 
@@ -57,10 +81,10 @@ pub async fn refresh() -> &'static str {
     `module legado.rust.http {
   task health {
     input {
-      id: Texto required
+      id: Inteiro required
     }
     output {
-      resultado: Json
+      resultado: Texto
     }
     impl {
       rust: src.handlers.health
@@ -72,7 +96,7 @@ pub async fn refresh() -> &'static str {
 
   task refresh {
     output {
-      resultado: Json
+      resultado: Texto
     }
     impl {
       rust: src.handlers.refresh

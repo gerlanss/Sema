@@ -358,29 +358,57 @@ if (template === "node-firebase-worker") {
           conteudo: `{
     "origens": ["./contratos"],
     "saida": "./generated",
-    "alvos": ["typescript"],
-    "alvoPadrao": "typescript",
+    "alvos": ["rust"],
+    "alvoPadrao": "rust",
     "estruturaSaida": "modulos",
     "framework": "base",
     "modoEstrito": true,
     "diretoriosCodigo": ["./src"],
     "fontesLegado": ["rust"],
     "diretoriosSaidaPorAlvo": {
-      "typescript": "./generated/typescript"
+      "rust": "./generated/rust"
     },
     "convencoesGeracaoPorProjeto": "base"
   }
   `,
         },
         {
+          caminhoRelativo: "Cargo.toml",
+          conteudo: `[package]
+name = "sema-axum-example"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+
+[workspace]
+`,
+        },
+        {
           caminhoRelativo: "contratos/health.sema",
           conteudo: `module app.health {
+    docs {
+      resumo: "Exposes the Axum health endpoint and returns a plain-text status."
+    }
+
     task get_health {
+      input {}
       output {
-        resultado: Json
+        resultado: Texto
       }
       impl {
         rust: src.handlers.health
+      }
+      vinculos {
+        arquivo: "src/handlers.rs"
+        simbolo: src.handlers.health
+        arquivo: "src/main.rs"
       }
       guarantees {
         resultado existe
@@ -397,30 +425,60 @@ if (template === "node-firebase-worker") {
         },
         {
           caminhoRelativo: "src/main.rs",
-          conteudo: `use axum::{routing::get, Router};
+          conteudo: `// SEMA-GOVERNED: app.health
+// Description: runs the Axum health endpoint.
+use axum::{routing::get, Router};
 
-  mod handlers;
+mod handlers;
 
-  fn app() -> Router {
-      Router::new().route("/health", get(handlers::health))
-  }
-  `,
+fn app() -> Router {
+    Router::new().route("/health", get(handlers::health))
+}
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 3000)).await?;
+    axum::serve(listener, app()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{body::{to_bytes, Body}, http::{Request, StatusCode}};
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn health_returns_ok() {
+        let request = Request::builder().uri("/health").body(Body::empty()).unwrap();
+        let response = super::app().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64).await.unwrap();
+        assert_eq!(body.as_ref(), b"ok");
+    }
+}
+`,
         },
         {
           caminhoRelativo: "src/handlers.rs",
-          conteudo: `pub async fn health() -> &'static str {
-      "ok"
-  }
-  `,
+          conteudo: `// SEMA-GOVERNED: app.health
+// Description: returns the health status text.
+pub async fn health() -> &'static str {
+    "ok"
+}
+`,
         },
         {
           caminhoRelativo: "README.md",
-          conteudo: `# Starter Rust Axum API + Sema
+          conteudo: `# Rust Axum example with Sema
 
-  - Contratos em \`contratos/\`
-  - Handlers em \`src/\`
-  - \`drift\` valida impl e rota publica
-  `,
+Run these commands from this example directory.
+
+    cargo test
+    cargo run
+    sema drift contratos/health.sema --cache fresh --json
+
+The server exposes GET /health at http://localhost:3000.
+The crate and contract in this directory are a demonstration.
+`,
         },
       ];
     } else if (template === "cpp-service-bridge") {

@@ -1,6 +1,6 @@
 module sema.produto.geradores_nativos {
   docs {
-    resumo: "Geracao e teste local de codigo C#/.NET e C++ derivados do IR Sema, com projetos nativos autocontidos e rastreabilidade SEMA-GOVERNED."
+    resumo: "Geracao e teste local de codigo C#/.NET, C++ e Rust derivados do IR Sema, com projetos nativos autocontidos e rastreabilidade SEMA-GOVERNED."
   }
 
   vinculos {
@@ -10,6 +10,13 @@ module sema.produto.geradores_nativos {
     arquivo: "pacotes/gerador-cpp/src/index.ts"
     arquivo: "pacotes/gerador-cpp/package.json"
     arquivo: "pacotes/gerador-cpp/tsconfig.json"
+    arquivo: "pacotes/gerador-rust/src/index.ts"
+    arquivo: "pacotes/gerador-rust/src/tipos.ts"
+    arquivo: "pacotes/gerador-rust/src/expressoes.ts"
+    arquivo: "pacotes/gerador-rust/src/casos.ts"
+    arquivo: "pacotes/gerador-rust/package.json"
+    arquivo: "pacotes/gerador-rust/tsconfig.json"
+    arquivo: "testes/unidade/gerador-rust.test.ts"
     arquivo: "pacotes/cli/src/geracaoCore.ts"
     arquivo: "pacotes/cli/src/doctorCommand.ts"
     arquivo: "pacotes/cli/src/projetoConfig.ts"
@@ -202,6 +209,88 @@ module sema.produto.geradores_nativos {
     }
   }
 
+  task gerar_codigo_rust {
+    input {
+      modulo_ir: Json required
+      alvo: Texto required
+    }
+    output {
+      arquivos_gerados: Lista
+      manifesto_cargo_presente: Booleano
+      codigo_rust_presente: Booleano
+      testes_rust_presentes: Booleano
+      cabecalho_sema_governado: Booleano
+    }
+    rules {
+      modulo_ir deve_ser preenchido
+      alvo deve_ser em [rust, rs]
+    }
+    effects {
+      fs.write codigo_rust_gerado criticidade = media
+      auditoria geracao_rust criticidade = media
+    }
+    authz {
+      escopo: sema.geradores.nativos
+      tenant: opcional
+    }
+    dados {
+      classificacao_padrao: interno
+      redacao_log: parcial
+    }
+    audit {
+      evento: sema.geracao.rust
+      ator: agente.sema
+      correlacao: request_id
+      retencao: "90d"
+      motivo: obrigatorio
+    }
+    forbidden {
+      depender_de_crates_externas_para_teste_basico
+      gerar_codigo_sem_cabecalho_sema
+      usar_expect_do_caso_como_saida_ou_erro_da_implementacao
+      declarar_efeito_de_dominio_executado_sem_implementacao
+    }
+    impl {
+      ts: gerador_rust.src.index.gerarRust
+    }
+    vinculos {
+      arquivo: "pacotes/gerador-rust/src/index.ts"
+      simbolo: gerador_rust.src.index.gerarRust
+    }
+    execucao {
+      idempotencia: verdadeiro
+      timeout: "30s"
+      retry: "nenhum"
+      compensacao: "regenerar projeto Cargo a partir do contrato Sema"
+      criticidade_operacional: media
+    }
+    guarantees {
+      arquivos_gerados existe
+      manifesto_cargo_presente == verdadeiro
+      codigo_rust_presente == verdadeiro
+      testes_rust_presentes == verdadeiro
+      cabecalho_sema_governado == verdadeiro
+    }
+    tests {
+      caso "gera biblioteca Rust autocontida e testes Cargo" {
+        given {
+          alvo: "rust"
+          modulo_ir {
+            nome: exemplos.calculadora
+          }
+        }
+
+        expect {
+          sucesso: verdadeiro
+          manifesto_cargo_presente: verdadeiro
+          codigo_rust_presente: verdadeiro
+          testes_rust_presentes: verdadeiro
+          cabecalho_sema_governado: verdadeiro
+        }
+      }
+    }
+  }
+
   task executar_testes_codigo_nativo {
     input {
       alvo: Texto required
@@ -214,7 +303,7 @@ module sema.produto.geradores_nativos {
       toolchain_detectada: Booleano
     }
     rules {
-      alvo deve_ser em [dotnet, cpp]
+      alvo deve_ser em [dotnet, cpp, rust]
       pasta_saida deve_ser preenchido
       arquivos_gerados deve_ser preenchido
     }
@@ -249,7 +338,9 @@ module sema.produto.geradores_nativos {
       arquivo: "pacotes/cli/src/geracaoCore.ts"
       arquivo: "pacotes/cli/src/doctorCommand.ts"
       arquivo: "pacotes/cli/src/nativeToolchains.ts"
+      arquivo: "testes/integracao/geracao-rust-cli.test.ts"
       simbolo: cli.src.geracao_core.executarTestesGerados
+      simbolo: cli.src.native_toolchains.executarTestesCargo
     }
     execucao {
       idempotencia: verdadeiro
@@ -281,6 +372,19 @@ module sema.produto.geradores_nativos {
           alvo: "cpp"
           pasta_saida: ".tmp/cpp"
           arquivos_gerados: "projeto gerado"
+        }
+
+        expect {
+          sucesso: verdadeiro
+          codigo_saida: 0
+          toolchain_detectada: verdadeiro
+        }
+      }
+      caso "executa testes Rust com Cargo local" {
+        given {
+          alvo: "rust"
+          pasta_saida: ".tmp/rust"
+          arquivos_gerados: [ "Cargo.toml" , "src/lib.rs" , "tests/contrato.rs" ]
         }
 
         expect {

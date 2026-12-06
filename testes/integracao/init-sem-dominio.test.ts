@@ -12,6 +12,21 @@ import { listarArquivosRecursivosLimitado } from "../../pacotes/cli/src/projetoB
 
 const cli = path.resolve("pacotes/cli/dist/bin.js");
 const templates: TemplateIniciar[] = ["base", "nestjs", "fastapi", "nextjs-api", "nextjs-consumer", "react-vite-consumer", "angular-consumer", "flutter-consumer", "node-firebase-worker", "aspnet-api", "springboot-api", "go-http-api", "rust-axum-api", "cpp-service-bridge"];
+test("Rust is the default target and the Axum crate is an isolated example", () => {
+  const arquivos = arquivosTemplateIniciar("rust-axum-api");
+  const raizExemplo = "exemplos/templates/rust-axum-api";
+  const conteudo = (nome: string) => arquivos.find(arquivo => arquivo.caminhoRelativo === nome)?.conteudo;
+  const config = JSON.parse(conteudo("sema.config.json")!);
+  assert.deepEqual(config.alvos, ["rust"]);
+  assert.equal(config.alvoPadrao, "rust");
+  assert.deepEqual(config.fontesLegado, ["rust"]);
+  assert.ok(arquivos.some(arquivo => arquivo.caminhoRelativo === "src/.gitkeep"));
+  assert.equal(conteudo("Cargo.toml"), undefined);
+  assert.match(conteudo(raizExemplo + "/Cargo.toml")!, /axum = "0\.8"/);
+  assert.match(conteudo(raizExemplo + "/src/main.rs")!, /async fn main\(\)/);
+  assert.match(conteudo(raizExemplo + "/contratos/health.sema")!, /rust: src\.handlers\.health/);
+});
+
 const executar = (base: string, args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd: base, encoding: "utf8", timeout: 60_000 });
 
 test("os 14 templates mantêm demonstrações em exemplos e não geram código ou contratos de negócio ativos", () => {

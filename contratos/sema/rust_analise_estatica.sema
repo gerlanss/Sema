@@ -1,0 +1,41 @@
+module sema.produto.rust.analise_estatica {
+  docs {
+    resumo: "Extrai funcoes e rotas estaticas do codigo Rust para a importacao e o drift de legado."
+    arquivo: "docs/commands.md"
+  }
+
+  task analisar_codigo_rust {
+    input {
+      codigo: Texto required
+    }
+    output {
+      simbolos: Json required
+      rotas: Json required
+    }
+    forbidden {
+      executar_codigo_rust_durante_a_extracao_estatica
+      contar_texto_de_comentario_ou_literal_como_codigo
+      afirmar_resolucao_de_rotas_dinamicas_ou_expandidas_por_macros
+    }
+    impl {
+      ts: cli.src.rust_http.analisarCodigoRust
+    }
+    vinculos {
+      arquivo: "pacotes/cli/src/rust-http.ts"
+      arquivo: "pacotes/cli/src/rust-syntax.ts"
+      arquivo: "pacotes/cli/src/importador.part08.ts"
+      arquivo: "pacotes/cli/src/importador.part09.ts"
+      arquivo: "pacotes/cli/src/drift.part07.ts"
+      arquivo: "pacotes/cli/src/drift.part14.ts"
+      arquivo: "testes/unidade/rust-http.test.ts"
+      arquivo: "testes/integracao/futebot-fixture.rust-axum.ts"
+      arquivo: "testes/integracao/importador-legado.parte03.ts"
+      arquivo: "testes/integracao/drift-legado.parte08.ts"
+      simbolo: cli.src.rust_http.analisarCodigoRust
+    }
+    guarantees {
+      simbolos existe
+      rotas existe
+    }
+  }
+}

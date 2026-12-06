@@ -2,7 +2,7 @@
 // Descrição: define os tipos compartilhados do carregamento de projeto Sema.
 
 import type { EngineBanco, ResultadoCompilacaoProjetoModulo } from '@sema/nucleo';
-import type { AlvoGeracao, FrameworkGeracao } from '@sema/padroes';
+import type { EntradaAlvoGeracao, FrameworkGeracao } from '@sema/padroes';
 import type { EstruturaSaida, FonteLegado, ModoAdocao } from './tipos.js';
 
 export type EscopoCarregamentoProjeto = "arquivo" | "modulo" | "projeto";
@@ -21,12 +21,12 @@ export interface SemaConfigProjeto {
   origem?: string;
   origens?: string[];
   saida?: string;
-  alvos?: AlvoGeracao[];
-  alvoPadrao?: AlvoGeracao;
+  alvos?: EntradaAlvoGeracao[];
+  alvoPadrao?: EntradaAlvoGeracao;
   modoEstrito?: boolean;
   estruturaSaida?: EstruturaSaida;
   framework?: FrameworkGeracao;
-  diretoriosSaidaPorAlvo?: Partial<Record<AlvoGeracao, string>>;
+  diretoriosSaidaPorAlvo?: Partial<Record<EntradaAlvoGeracao, string>>;
   convencoesGeracaoPorProjeto?: "base" | "backend";
   diretoriosCodigo?: string[];
   fontesLegado?: FonteLegado[];

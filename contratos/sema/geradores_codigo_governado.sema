@@ -14,6 +14,7 @@ module sema.produto.geradores_codigo_governado {
     arquivo: "pacotes/gerador-php/src/index.ts"
     arquivo: "pacotes/gerador-dotnet/src/index.ts"
     arquivo: "pacotes/gerador-cpp/src/index.ts"
+    arquivo: "pacotes/gerador-rust/src/index.ts"
     arquivo: "pacotes/cli/src/index.ts"
     arquivo: "docs/ai-integration.md"
     arquivo: "testes/integracao/geradores.parte01.ts"
@@ -38,7 +39,7 @@ module sema.produto.geradores_codigo_governado {
     }
     rules {
       modulo deve_ser preenchido
-      alvo deve_ser em [typescript, javascript, python, php, dart, lua, html, css, dotnet, cpp, nestjs, fastapi]
+      alvo deve_ser em [typescript, javascript, python, php, dart, lua, html, css, dotnet, cpp, rust, nestjs, fastapi]
       capacidade_ia deve_ser em [fraca, media, forte]
       alvo deve_ser quando_lua_gerar_testes_de_erro_sem_injetar_erro_esperado_na_execucao
       alvo deve_ser quando_lua_distinguir_falha_sem_saida_de_falha_com_outputs_observaveis
@@ -103,6 +104,7 @@ module sema.produto.geradores_codigo_governado {
       arquivo: "pacotes/gerador-php/src/index.ts"
       arquivo: "pacotes/gerador-dotnet/src/index.ts"
       arquivo: "pacotes/gerador-cpp/src/index.ts"
+      arquivo: "pacotes/gerador-rust/src/index.ts"
       simbolo: gerador_typescript.src.index.gerarTypeScript
       simbolo: gerador_javascript.src.index.gerarJavaScript
       simbolo: gerador_python.src.index.gerarPython
@@ -113,6 +115,7 @@ module sema.produto.geradores_codigo_governado {
       simbolo: gerador_php.src.index.gerarPhp
       simbolo: gerador_dotnet.src.index.gerarDotNet
       simbolo: gerador_cpp.src.index.gerarCpp
+      simbolo: gerador_rust.src.index.gerarRust
     }
     execucao {
       idempotencia: verdadeiro

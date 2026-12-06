@@ -3,7 +3,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -289,6 +289,15 @@ test("cli drift resolve impls e rotas Rust Axum em fixture sintetico", async () 
     const caminhos = new Set(json.impls_validos.map((impl: { caminho: string }) => impl.caminho));
     assert.equal(caminhos.has("src.handlers.health"), true);
     assert.equal(caminhos.has("src.handlers.refresh"), true);
+
+    const contrato = path.join(base, "contratos", "http.sema");
+    const alterado = (await readFile(contrato, "utf8")).replace("caminho: /health/refresh", 'caminho: "/health/refresh/"');
+    await writeFile(contrato, alterado);
+    const divergencia = executar(["drift", "--json"], base);
+    assert.notEqual(divergencia.status, 0);
+    const payload = extrairPayloadExecucaoCli(divergencia);
+    assert.equal(payload.rotas_divergentes.length, 1);
+    assert.equal(payload.rotas_divergentes[0].caminho, "/health/refresh/");
   } finally {
     await rm(base, { recursive: true, force: true });
   }

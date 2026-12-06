@@ -28,7 +28,7 @@ import { extrairRotasJava, extrairSimbolosJava } from "./java-http.js";
 import { extrairSimbolosLua } from "./lua-symbols.js";
 import { extrairRotasPhp, extrairSimbolosPhp } from "./php-http.js";
 import { contarIndentacaoPython, extrairRotasFlaskDecoradas, normalizarCaminhoFlask } from "./python-http.js";
-import { extrairRotasRust, extrairSimbolosRust } from "./rust-http.js";
+import { analisarCodigoRust } from "./rust-http.js";
 import { extrairRotasTypeScriptHttp } from "./typescript-http.js";
 import { emitirDiagnosticosArquivosOrcamento } from "./driftOrcamento.js";
 
@@ -384,10 +384,11 @@ export async function indexarRust(
       for (const recurso of extrairRecursosPersistenciaCodigoVivo(arquivo, codigo)) {
         registrarRecursoDrift(recursos, recurso.origem, recurso.tipo, recurso.nome, recurso.arquivo, recurso.simbolo);
       }
-      for (const simbolo of extrairSimbolosRust(codigo)) {
+      const rust = analisarCodigoRust(codigo);
+      for (const simbolo of rust.simbolos) {
         registrarSimboloGenerico(simbolos, "rust", basesSimbolicas, arquivo, simbolo.simbolo);
       }
-      for (const rota of extrairRotasRust(codigo)) {
+      for (const rota of rust.rotas) {
         rotas.push({
           origem: "rust",
           metodo: rota.metodo,

@@ -22,11 +22,9 @@ module sema.produto.governanca_ia.execucao {
       liberar_alvo_sem_validar_identidade_e_escopo
       liberar_fechamento_com_evidencia_desatualizada
       substituir_permissoes_nativas_do_cliente
-    }
-    guarantees {
-      permitido deve_ser falso quando decisao_indisponivel
-      permitido deve_ser verdadeiro somente_quando gates_aplicaveis_confirmados
-      permitido deve_ser avaliado_apos_validar_impacto_drift_e_geracao_do_scaffold
+      liberar_workspace_governado_por_falta_de_agentes_json
+      considerar_fechado_sem_executar_o_runner_do_projeto
+      herdar_runner_de_workspace_pai_quando_houver_config_propria
     }
     impl {
       ts: cli.src.agent_guard.decision.decidirOperacaoAgente
@@ -39,6 +37,11 @@ module sema.produto.governanca_ia.execucao {
       arquivo: "testes/integracao/agent-guard.test.ts"
       simbolo: cli.src.agent_guard.decision.decidirOperacaoAgente
     }
+    guarantees {
+      permitido deve_ser falso quando decisao_indisponivel
+      permitido deve_ser verdadeiro somente_quando gates_aplicaveis_confirmados
+      permitido deve_ser avaliado_apos_validar_impacto_drift_e_geracao_do_scaffold
+    }
   }
 
   task aplicar_decisao_no_cliente {
@@ -49,10 +52,6 @@ module sema.produto.governanca_ia.execucao {
     output {
       chamada_permitida: Booleano
       cobertura: Texto
-    }
-    guarantees {
-      chamada_permitida deve_ser falso quando decisao_de_escrita_nao_for_positiva
-      cobertura deve_ser limitada_aos_eventos_confirmados
     }
     forbidden {
       alterar_confianca_nativa_silenciosamente
@@ -65,9 +64,17 @@ module sema.produto.governanca_ia.execucao {
     vinculos {
       arquivo: "pacotes/cli/src/agentGuard/runtime.ts"
       arquivo: "pacotes/cli/src/agentGuard/codex.ts"
+      arquivo: "pacotes/cli/src/agentGuard/claude.ts"
+      arquivo: "testes/integracao/agent-guard-claude.test.ts"
       arquivo: "pacotes/cli/src/agentGuard/opencode.ts"
       arquivo: "pacotes/cli/src/agentGuard/harness.ts"
       simbolo: cli.src.agent_guard.runtime.avaliarEventoAgente
+    }
+    guarantees {
+      chamada_permitida deve_ser falso quando decisao_de_escrita_nao_for_positiva
+      cobertura deve_ser limitada_aos_eventos_confirmados
+      cobertura deve_ser ativa_em_workspace_governado_com_hook_carregado
+      cobertura deve_ser verificar_eventos_pretooluse_e_stop_do_claude_code
     }
   }
 
@@ -91,10 +98,6 @@ module sema.produto.governanca_ia.execucao {
       delegar_poder_de_escrita_ao_agente_isolado
       declarar_interceptacao_de_conclusao_no_bionic
     }
-    guarantees {
-      gravou deve_ser falso quando o_destino_ou_escopo_divergir
-      gravou deve_ser verdadeiro somente_quando veredito_e_versao_confirmados
-    }
     impl {
       ts: cli.src.agent_guard.writer.gravarComGuardaAgente
     }
@@ -103,7 +106,12 @@ module sema.produto.governanca_ia.execucao {
       arquivo: "pacotes/cli/src/agentGuard/command.ts"
       simbolo: cli.src.agent_guard.writer.gravarComGuardaAgente
     }
+    guarantees {
+      gravou deve_ser falso quando o_destino_ou_escopo_divergir
+      gravou deve_ser verdadeiro somente_quando veredito_e_versao_confirmados
+    }
   }
+
   task instalar_integracoes_de_agentes {
     input {
       diretorio_usuario: Texto required
@@ -112,14 +120,11 @@ module sema.produto.governanca_ia.execucao {
     output {
       integracoes: Texto
     }
-    guarantees {
-      integracoes deve_ser refletir_instalacao_e_ativacao_reais
-      integracoes deve_ser sem_mutacao_global_quando_instalacao_local
-    }
     forbidden {
       sobrescrever_configuracao_nao_gerenciada
       modificar_cache_interno_do_cliente
       configurar_cliente_nao_detectado
+      perder_hooks_ou_preferencias_existentes_de_cliente
       adotar_workspace_por_instalacao_global
       marcar_bloqueio_ativo_apenas_por_configuracao_gerada
     }
@@ -132,6 +137,10 @@ module sema.produto.governanca_ia.execucao {
       arquivo: "pacotes/cli/src/distribuicao/index.ts"
       arquivo: "testes/unidade/agent-guard-install.test.ts"
       simbolo: cli.src.agent_guard.install.instalarIntegracoesAgente
+    }
+    guarantees {
+      integracoes deve_ser refletir_instalacao_e_ativacao_reais
+      integracoes deve_ser sem_mutacao_global_quando_instalacao_local
     }
   }
 }

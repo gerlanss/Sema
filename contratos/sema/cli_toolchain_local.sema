@@ -49,6 +49,7 @@ module sema.produto.cli_toolchain_local {
       gerar_arquivos_antes_de_detectar_php_ausente
       gerar_arquivos_antes_de_detectar_dotnet_ausente
       gerar_arquivos_antes_de_detectar_compilador_cpp_ausente
+      gerar_arquivos_antes_de_detectar_cargo_ausente
       repetir_sondagem_identica_no_mesmo_processo
       reutilizar_sondagem_apos_mudanca_do_ambiente_de_execucao
     }
@@ -58,10 +59,12 @@ module sema.produto.cli_toolchain_local {
     vinculos {
       arquivo: "pacotes/cli/src/doctorCommand.ts"
       arquivo: "pacotes/cli/src/execucoesExternas.ts"
+      arquivo: "pacotes/cli/src/nativeToolchains.ts"
       arquivo: "pacotes/cli/src/index.part07.ts"
       arquivo: "testes/unidade/execucoes-externas.test.ts"
       simbolo: cli.src.doctor_command.avaliarDependenciasVerificacao
       simbolo: cli.src.execucoes_externas.comandoDisponivel
+      simbolo: cli.src.native_toolchains.cargoDisponivel
     }
     execucao {
       idempotencia: verdadeiro
@@ -132,6 +135,18 @@ module sema.produto.cli_toolchain_local {
           sucesso: verdadeiro
           ok: falso
           faltando_contem: "verificar/cpp:compilador_cpp"
+        }
+      }
+      caso "bloqueia Rust sem Cargo local antes de gerar" {
+        given {
+          configuracoes_alvo: "rust"
+          cargo_disponivel: falso
+        }
+
+        expect {
+          sucesso: verdadeiro
+          ok: falso
+          faltando_contem: "verificar/rust:cargo"
         }
       }
       caso "reutiliza sondagem identica no mesmo processo" {

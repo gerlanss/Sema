@@ -18,6 +18,7 @@
     { "path": "../gerador-php" },
     { "path": "../gerador-dotnet" },
     { "path": "../gerador-cpp" },
+    { "path": "../gerador-rust" },
     { "path": "../padroes" }
   ],
   "include": ["src/**/*"]

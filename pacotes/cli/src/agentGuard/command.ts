@@ -17,10 +17,10 @@ export async function comandoGuardAgentes(operacao: string, args: string[], emJs
   try {
     if (operacao === "agentes-on") {
       await configurarPoliticaAgente(base, JSON.parse(obterOpcao(args, "--teste")!));
-      return emitir({ sucesso: true, mensagem: "Política local de ferramentas ativada. Confira a ativação no agente." }, 0);
+      return emitir({ sucesso: true, mensagem: "Teste do workspace configurado. Confira se o agente carregou o hook do Sema." }, 0);
     }
     const workspace = await localizarPoliticaAgente(base);
-    if (!workspace?.politica.ativo) throw new Error("Ative a política neste workspace com sema guard agentes-on.");
+    if (!workspace) throw new Error("A sessão precisa partir de um workspace governado pelo Sema.");
     const sessao = obterOpcao(args, "--sessao")!;
     if (operacao === "vincular") {
       const preparado = await vincularMudancaAgente(workspace.base, sessao, obterOpcao(args, "--mudanca-id")!);

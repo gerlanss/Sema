@@ -201,10 +201,10 @@ sema compilar contratos/app.sema --alvo typescript --saida .tmp/scaffold --estru
 sema importar express src --json
 ```
 
-- **Ten targets**: TypeScript, JavaScript, Python, PHP, Dart, Lua, HTML, CSS,
-  C#/.NET and C++. Native targets emit self-contained projects and executable
-  contract tests (`dotnet` uses the local .NET SDK; `cpp` uses GCC, Clang or
-  MSVC).
+- **Eleven generation targets** cover TypeScript, JavaScript, Python, PHP, Dart,
+  Lua, HTML, CSS, C#/.NET, C++ and Rust. Native targets emit self-contained
+  projects and executable contract tests. Rust generates a Cargo crate and
+  verifies it with the local Cargo toolchain.
 - **Layered bindings**: one task binds route, service and persistence through
   roles (`ts_rota`, `ts_servico`, `ts_persistencia`), so layered code stays
   traceable instead of half-declared.
@@ -261,7 +261,8 @@ Initialization preserves existing files; `--force` is never automatic, and
 symlinks or junctions below the workspace boundary are rejected. The npm
 lifecycle synchronizes the managed launcher and skill and prepares supported agent
 integrations in recognized configuration locations. It preserves unrelated settings
-and leaves workspace activation explicit. See [Agent enforcement](./docs/cli.md#agent-enforcement). `sema skill status --json`
+and applies enforcement by default in adopted workspaces when the client
+loads its hook. See [Agent enforcement](./docs/cli.md#agent-enforcement). `sema skill status --json`
 is read-only; `sema skill sync --json` repairs after an `--ignore-scripts`
 install. A Codex plugin channel is optional:
 

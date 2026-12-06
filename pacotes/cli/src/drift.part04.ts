@@ -279,7 +279,7 @@ export async function carregarEvidenciaVerificacaoDrift(opcoes: {
     conteudoContrato,
   });
   const manifesto = await carregarManifestoVerificacao(chave);
-  if (!manifesto) {
+  if (!manifesto || (manifesto.alvo === "rust" && !manifesto.quantidadeCasosDeclarados)) {
     return undefined;
   }
   return {

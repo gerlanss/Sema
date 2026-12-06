@@ -1,6 +1,6 @@
 module sema.produto.fronteira_repositorios.empacotamento.smoke {
   docs {
-    resumo: "Prova em instalacao isolada o tarball da fabrica publica unica, incluindo envelopes control/v1 e result/v1 exatos, captura de handlers e subprocessos, rejeicao de dev watch --json e instaladores compativeis com CLI 2.x e 3.x."
+    resumo: "Prova em instalacao isolada o tarball da fabrica publica unica, incluindo postinstall de Codex, Claude Code, OpenCode e DeepSeek Harness e envelopes control/v1 e result/v1 exatos, captura de handlers e subprocessos, rejeicao de dev watch --json e instaladores compativeis com CLI 2.x e 3.x."
     arquivo: "contratos/sema/fronteira_repositorios_empacotamento.sema"
     arquivo: "contratos/sema/cli_distribuicao_launcher.sema"
     arquivo: "contratos/sema/cli_distribuicao_skill.sema"
@@ -40,7 +40,7 @@ module sema.produto.fronteira_repositorios.empacotamento.smoke {
       skill_global_atualizavel: Booleano
       cache_plugin_intocado: Booleano
       fabrica_publica_unica_comprovada: Booleano
-      runtimes_12_comprovados: Booleano
+      runtimes_comprovados: Booleano
       docs_exemplos_skill_postinstall_comprovados: Booleano
       lifecycle_cas_ausente: Booleano
       destino_canonico_revalidado: Booleano
@@ -85,7 +85,7 @@ module sema.produto.fronteira_repositorios.empacotamento.smoke {
         skill_global_atualizavel: publico
         cache_plugin_intocado: publico
         fabrica_publica_unica_comprovada: publico
-        runtimes_12_comprovados: publico
+        runtimes_comprovados: publico
         docs_exemplos_skill_postinstall_comprovados: publico
         lifecycle_cas_ausente: publico
         destino_canonico_revalidado: publico
@@ -118,7 +118,7 @@ module sema.produto.fronteira_repositorios.empacotamento.smoke {
       testar_instalacao_global_no_HOME_real
       aceitar_tarball_criado_por_pack_direto_do_workspace
       aceitar_tarball_com_prepack_postpack_guard_ou_codigo_cas
-      aceitar_tarball_sem_qualquer_um_dos_12_runtimes
+      aceitar_tarball_sem_qualquer_um_dos_13_runtimes
       aceitar_tarball_sem_docs_exemplos_skill_ou_postinstall
       aceitar_tarball_sem_adaptadores_compilados_de_governanca
       aceitar_saida_por_junction_ou_sem_raiz_canonica_e_identidade_estavel
@@ -186,7 +186,7 @@ module sema.produto.fronteira_repositorios.empacotamento.smoke {
       skill_global_atualizavel == verdadeiro
       cache_plugin_intocado == verdadeiro
       fabrica_publica_unica_comprovada == verdadeiro
-      runtimes_12_comprovados == verdadeiro
+      runtimes_comprovados == verdadeiro
       docs_exemplos_skill_postinstall_comprovados == verdadeiro
       lifecycle_cas_ausente == verdadeiro
       destino_canonico_revalidado == verdadeiro
@@ -219,7 +219,7 @@ module sema.produto.fronteira_repositorios.empacotamento.smoke {
           skill_global_atualizavel: verdadeiro
           cache_plugin_intocado: verdadeiro
           fabrica_publica_unica_comprovada: verdadeiro
-          runtimes_12_comprovados: verdadeiro
+          runtimes_comprovados: verdadeiro
           docs_exemplos_skill_postinstall_comprovados: verdadeiro
           lifecycle_cas_ausente: verdadeiro
           destino_canonico_revalidado: verdadeiro

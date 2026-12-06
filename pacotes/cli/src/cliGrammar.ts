@@ -1,6 +1,7 @@
 // SEMA-GOVERNED: sema.produto.cli_invocacao_publica.argumentos, sema.produto.cli_invocacao_publica.handlers
 // Descrição: valida a gramática pública da CLI sem consultar handlers, filesystem, ambiente ou rede.
 
+import { normalizarAlvo } from "@sema/padroes";
 import {
   erroArgumentoInvalido,
   erroComandoDesconhecido,
@@ -57,10 +58,6 @@ const FONTES_IMPORTACAO = new Set([
   "nestjs", "express", "fastify", "koa", "fastapi", "flask", "nextjs", "nextjs-consumer", "react-vite-consumer",
   "angular-consumer", "flutter-consumer", "sveltekit-consumer", "nuxt-consumer", "firebase", "typescript",
   "python", "dart", "dotnet", "java", "go", "rust", "cpp", "php",
-]);
-const ALVOS_GERACAO = new Set([
-  "typescript", "python", "dart", "lua", "javascript", "js", "html", "css", "php",
-  "dotnet", "cs", "csharp", "cpp", "c++", "cxx", "cc",
 ]);
 const FRAMEWORKS = new Set(["base", "nestjs", "fastapi"]);
 const ESTRUTURAS = new Set(["flat", "modulos", "backend"]);
@@ -498,16 +495,24 @@ function validarComandoBasico(comando: string, args: readonly string[]): boolean
       const parsed = parsearArgumentos(args, { opcoes: ["--alvo", "--saida", "--estrutura", "--framework"], aliases: aliasesGeracao, minPosicionais: comando === "testar" ? 1 : 0, maxPosicionais: 1 });
       if (!parsed) return false;
       const alvo = valorOpcao(parsed, "--alvo"), estrutura = valorOpcao(parsed, "--estrutura"), framework = valorOpcao(parsed, "--framework");
-      return (!alvo || ALVOS_GERACAO.has(alvo)) && (!estrutura || ESTRUTURAS.has(estrutura)) && (!framework || FRAMEWORKS.has(framework));
+      return (alvo === undefined || normalizarAlvo(alvo) !== undefined) && (!estrutura || ESTRUTURAS.has(estrutura)) && (!framework || FRAMEWORKS.has(framework));
     }
     case "gerar": {
       const parsed = parsearArgumentos(args, { opcoes: ["--alvo", "--saida", "--estrutura", "--framework"], aliases: aliasesGeracao, minPosicionais: 1, maxPosicionais: 2 });
       if (!parsed) return false;
-      const alvo = parsed.posicionais[0] ?? valorOpcao(parsed, "--alvo");
+      const alvoExplicito = valorOpcao(parsed, "--alvo");
+      const alvo = parsed.posicionais[0] ?? alvoExplicito;
       const estrutura = valorOpcao(parsed, "--estrutura"), framework = valorOpcao(parsed, "--framework");
-      return Boolean(alvo && ALVOS_GERACAO.has(alvo)) && (!estrutura || ESTRUTURAS.has(estrutura)) && (!framework || FRAMEWORKS.has(framework));
+      return normalizarAlvo(alvo) !== undefined
+        && (alvoExplicito === undefined || normalizarAlvo(alvoExplicito) !== undefined)
+        && (!estrutura || ESTRUTURAS.has(estrutura)) && (!framework || FRAMEWORKS.has(framework));
     }
-    case "verificar": return parsearArgumentos(args, { opcoes: ["--saida", "--alvo"], flags: ["--sem-cache", "--preservar-implementacao"], maxPosicionais: 1 }) !== null;
+    case "verificar": {
+      const parsed = parsearArgumentos(args, { opcoes: ["--saida", "--alvo"], flags: ["--sem-cache", "--preservar-implementacao"], maxPosicionais: 1 });
+      if (!parsed) return false;
+      const alvo = valorOpcao(parsed, "--alvo");
+      return alvo === undefined || normalizarAlvo(alvo) !== undefined;
+    }
     case "sessao": {
       const parsed = parsearArgumentos(args, { opcoes: ["--arquivo", "--mudanca-id", ...OPCOES_CONTEXTO_IA], flags: ["--salvar-perfil"], maxPosicionais: 2 });
       return parsed !== null && OPCOES_CONTEXTO_IA.every((n) => valorOpcao(parsed, n) === undefined || /^[1-9]\d*$/u.test(valorOpcao(parsed, n)!));

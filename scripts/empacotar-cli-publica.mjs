@@ -36,7 +36,7 @@ const DOCS_PUBLICOS = [
 export const PACOTES_RUNTIME = [
   "nucleo", "padroes", "gerador-lua", "gerador-typescript", "gerador-python",
   "gerador-dart", "gerador-javascript", "gerador-html", "gerador-css", "gerador-php",
-  "gerador-dotnet", "gerador-cpp",
+  "gerador-dotnet", "gerador-cpp", "gerador-rust",
 ];
 
 const DIST_NAO_PUBLICAVEL = [

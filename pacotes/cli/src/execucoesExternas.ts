@@ -26,10 +26,11 @@ export interface ExecucaoComandoExterno {
 const TIMEOUT_CHECAGEM_COMANDO_MS = 5_000;
 const disponibilidadeComandosNoProcesso = new Map<string, boolean>();
 
-export function comandoDisponivel(comando: string, argumentos: string[] = ["--version"]): boolean {
+export function comandoDisponivel(comando: string, argumentos: string[] = ["--version"], shell = process.platform === "win32"): boolean {
   const chaveSondagem = JSON.stringify({
     comando,
     argumentos,
+    shell,
     cwd: process.cwd(),
     path: process.env.PATH ?? "",
     pathExt: process.env.PATHEXT ?? "",
@@ -42,7 +43,7 @@ export function comandoDisponivel(comando: string, argumentos: string[] = ["--ve
 
   const execucao = spawnSync(comando, argumentos, {
     stdio: "ignore",
-    shell: process.platform === "win32",
+    shell,
     timeout: TIMEOUT_CHECAGEM_COMANDO_MS,
     windowsHide: true,
   });

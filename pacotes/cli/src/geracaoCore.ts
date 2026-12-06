@@ -16,11 +16,12 @@ import { gerarCss } from "@sema/gerador-css";
 import { gerarPhp } from "@sema/gerador-php";
 import { gerarDotNet } from "@sema/gerador-dotnet";
 import { gerarCpp } from "@sema/gerador-cpp";
+import { gerarRust } from "@sema/gerador-rust";
 import type { FonteImportacao } from "./importador.js";
 import type { EstruturaSaida } from "./tipos.js";
 import type { TemplateIniciar } from "./initTemplatesBase.js";
 import { comandoDisponivel, resolverExecucaoPytest, TSX_EXECUTOR_CLI } from "./execucoesExternas.js";
-import { compilarCpp, executarBinarioNativo, resolverToolchainCpp } from "./nativeToolchains.js";
+import { compilarCpp, executarBinarioNativo, executarTestesCargo, resolverToolchainCpp } from "./nativeToolchains.js";
 import {
   carregarConfiguracaoProjeto,
   resolverEstruturaSaidaPadrao,
@@ -36,6 +37,7 @@ export interface ResumoAlvoVerificacao {
   alvo: AlvoGeracao;
   arquivosGerados: number;
   quantidadeTestes: number;
+  quantidadeCasosDeclarados?: number;
   pastaSaida: string;
   sucesso: boolean;
   framework: FrameworkGeracao;
@@ -317,6 +319,9 @@ export function gerarArquivosPorAlvo(ir: IrModulo, alvo: AlvoGeracao, framework:
     if (alvo === "cpp") {
       return gerarCpp(ir);
     }
+    if (alvo === "rust") {
+      return gerarRust(ir);
+    }
     return gerarTypeScript(ir, { framework });
   })();
   return extras.length > 0 ? [...base, ...extras] : base;
@@ -326,12 +331,19 @@ export function aplicarEstruturaSaida(
   arquivos: Array<{ caminhoRelativo: string; conteudo: string }>,
   ir: IrModulo,
   estrutura: EstruturaSaida,
+  alvo: AlvoGeracao,
 ): Array<{ caminhoRelativo: string; conteudo: string }> {
   if (estrutura === "flat" || estrutura === "backend") {
     return arquivos;
   }
 
   const estruturaModulo = descreverEstruturaModulo(ir.nome);
+  if (alvo === "rust") {
+    return arquivos.map((arquivo) => ({
+      ...arquivo,
+      caminhoRelativo: path.join(...estruturaModulo.segmentos, arquivo.caminhoRelativo),
+    }));
+  }
   const pastaModulo = estruturaModulo.contextoSegmentos.join(path.sep);
   const nomeArquivo = estruturaModulo.nomeArquivo;
   const nomeBaseAntigo = estruturaModulo.nomeBase;
@@ -416,6 +428,12 @@ export function contarCasosDeTesteGerados(alvo: AlvoGeracao, arquivos: Array<{ c
     return (arquivoTeste.conteudo.match(/\btest\(/g) ?? []).length;
   }
 
+  if (alvo === "rust") {
+    return arquivos
+      .filter((arquivo) => arquivo.caminhoRelativo.endsWith(".rs"))
+      .reduce((total, arquivo) => total + (arquivo.conteudo.match(/^[ \t]*\/\/ SEMA-TEST:/gm) ?? []).length, 0);
+  }
+
   if (alvo === "dotnet" || alvo === "cpp") {
     return arquivos.reduce((total, arquivo) => total + (arquivo.conteudo.match(/SEMA-TEST:/g) ?? []).length, 0);
   }
@@ -434,6 +452,23 @@ export function executarTestesGerados(
   silencioso = false,
 ): SaidaTesteCapturada {
   const quantidadeTestes = contarCasosDeTesteGerados(alvo, arquivos);
+  if (alvo === "rust") {
+    const manifesto = arquivos.find((item) => path.basename(item.caminhoRelativo) === "Cargo.toml");
+    const execucao = manifesto && quantidadeTestes > 0
+      ? executarTestesCargo(path.resolve(baseSaida, manifesto.caminhoRelativo), quantidadeTestes)
+      : {
+          codigoSaida: 1,
+          quantidadeTestes: 0,
+          saidaPadrao: "",
+          saidaErro: "O gerador Rust precisa produzir um Cargo.toml e casos SEMA-TEST para executar a verificação.\n",
+        };
+    if (!silencioso) {
+      process.stdout.write(execucao.saidaPadrao);
+      process.stderr.write(execucao.saidaErro);
+    }
+    return execucao;
+  }
+
   if (quantidadeTestes === 0 && (alvo === "dotnet" || alvo === "cpp")) {
     return {
       codigoSaida: 1,
@@ -444,7 +479,7 @@ export function executarTestesGerados(
   }
   if (quantidadeTestes === 0) {
     if (!silencioso) {
-      const nomesAlvo: Record<AlvoGeracao, string> = { typescript: "TypeScript", python: "Python", lua: "Lua", dart: "Dart", javascript: "JavaScript", html: "HTML", css: "CSS", php: "PHP", dotnet: ".NET", cpp: "C++" };
+      const nomesAlvo: Record<Exclude<AlvoGeracao, "rust">, string> = { typescript: "TypeScript", python: "Python", lua: "Lua", dart: "Dart", javascript: "JavaScript", html: "HTML", css: "CSS", php: "PHP", dotnet: ".NET", cpp: "C++" };
       console.log(`Nenhum teste ${nomesAlvo[alvo] ?? alvo} foi gerado.`);
     }
     return { codigoSaida: 0, quantidadeTestes, saidaPadrao: "", saidaErro: "" };
@@ -712,10 +747,8 @@ export function executarTestesParaVerificacao(
     };
   }
 
-  return {
-    execucao: executarTestesGerados(alvo, baseSaida, arquivos, silencioso),
-    testesExecutados: true,
-  };
+  const execucao = executarTestesGerados(alvo, baseSaida, arquivos, silencioso);
+  return { execucao, testesExecutados: alvo !== "rust" || execucao.quantidadeTestes > 0 };
 }
 
 export function nomeSubpastaModulo(caminhoArquivo: string): string {

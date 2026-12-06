@@ -274,6 +274,70 @@ export function validarStatusDistribuicaoPronta(payload) {
     && payload.resultado?.alterado === false;
 }
 
+async function verificarConfiguracoesAgentes({ caminhoTarball, sandbox, executar }) {
+  const usuario = path.join(sandbox, "home-with-agents");
+  const prefixo = path.join(sandbox, "global-with-agents");
+  const cacheNpm = path.join(sandbox, "cache-with-agents");
+  const pastaExecutaveis = path.join(sandbox, "agent-commands");
+  const codex = path.join(usuario, ".codex");
+  const claude = path.join(usuario, ".claude");
+  const opencode = path.join(usuario, ".config", "opencode");
+  const harness = path.join(usuario, ".dsh");
+  const executaveis = [pastaExecutaveis, path.dirname(process.execPath)].join(path.delimiter);
+  const ambiente = {
+    ...ambienteInstalacaoIsolada(usuario, cacheNpm),
+    PATH: executaveis,
+    Path: executaveis,
+    CODEX_HOME: codex,
+    CLAUDE_CONFIG_DIR: claude,
+    OPENCODE_CONFIG_DIR: opencode,
+    XDG_CONFIG_HOME: path.join(usuario, ".config"),
+    DSH_HOME: harness,
+    npm_config_prefix: prefixo,
+    npm_config_userconfig: path.join(usuario, ".npmrc"),
+    npm_config_update_notifier: "false",
+  };
+  await Promise.all([pastaExecutaveis, codex, claude].map((pasta) => mkdir(pasta, { recursive: true })));
+  const windows = process.platform === "win32";
+  const apps = { codex: "codex-cli 0.173.0", claude: "2.1.309 (Claude Code)", opencode: "1.14.30", dsh: "0.2.3-alpha.2" };
+  await Promise.all(Object.entries(apps).map(([nome, versao]) => {
+    const arquivo = path.join(pastaExecutaveis, nome + (windows ? ".cmd" : ""));
+    const script = windows
+      ? `@echo off\r\necho ${versao.replace(/[()]/g, "^$&")}\r\n`
+      : `#!/bin/sh\nprintf '%s\\n' '${versao}'\n`;
+    return writeFile(arquivo, script, { mode: 0o700 });
+  }));
+  const hookExistente = { matcher: "Read", hooks: [{ type: "command", command: "echo existing" }] };
+  const arquivoClaude = path.join(claude, "settings.json");
+  await writeFile(arquivoClaude, JSON.stringify({ model: "haiku", hooks: { PreToolUse: [hookExistente] } }));
+  executar("npm", [
+    "install", "--global", "--prefix", prefixo, "--foreground-scripts", "--no-audit", "--no-fund", caminhoTarball,
+  ], sandbox, { env: ambiente, cacheNpm });
+
+  const [hooksCodex, configClaude, pluginOpenCode, patchHarness] = await Promise.all([
+    readFile(path.join(codex, "hooks.json"), "utf8").then(JSON.parse),
+    readFile(arquivoClaude, "utf8").then(JSON.parse),
+    readFile(path.join(opencode, "plugins", "sema-governance.js"), "utf8"),
+    readFile(path.join(harness, "cordis.patch.yml"), "utf8"),
+  ]);
+  for (const evento of ["SessionStart", "PreToolUse", "Stop"]) {
+    const codexPreparado = hooksCodex.hooks?.[evento]?.some((grupo) =>
+      grupo.hooks?.some((hook) => hook.statusMessage === "Sema agent governance (managed)"));
+    const claudePreparado = configClaude.hooks?.[evento]?.some((grupo) =>
+      grupo.hooks?.some((hook) => JSON.stringify(hook).includes("claude.js")));
+    if (!codexPreparado || !claudePreparado) {
+      throw new Error("The npm postinstall did not configure " + evento + " for both Codex and Claude Code.");
+    }
+  }
+  if (configClaude.model !== "haiku"
+      || JSON.stringify(configClaude.hooks.PreToolUse[0]) !== JSON.stringify(hookExistente)) {
+    throw new Error("The npm postinstall replaced existing Claude Code settings.");
+  }
+  if (!pluginOpenCode.includes("agentGuard/opencode.js") || !patchHarness.includes("agentGuard/harness.js")) {
+    throw new Error("The npm postinstall did not configure OpenCode and DeepSeek Harness.");
+  }
+}
+
 export async function validarInstalacaoGlobalIsolada({
   caminhoTarball,
   sandbox,
@@ -297,6 +361,12 @@ export async function validarInstalacaoGlobalIsolada({
   const ambienteGlobal = {
     ...ambienteInstalacaoIsolada(diretorioUsuarioIsolado, cacheNpmGlobalIsolado),
     META: "EXPANDIDO",
+    PATH: path.dirname(process.execPath),
+    Path: path.dirname(process.execPath),
+    CLAUDE_CONFIG_DIR: path.join(diretorioUsuarioIsolado, ".claude"),
+    OPENCODE_CONFIG_DIR: path.join(diretorioUsuarioIsolado, ".config", "opencode"),
+    XDG_CONFIG_HOME: path.join(diretorioUsuarioIsolado, ".config"),
+    DSH_HOME: path.join(diretorioUsuarioIsolado, ".dsh"),
     npm_config_prefix: prefixoGlobalIsolado,
     NPM_CONFIG_PREFIX: prefixoGlobalIsolado,
     npm_config_userconfig: path.join(diretorioUsuarioIsolado, ".npmrc"),
@@ -397,8 +467,9 @@ export async function validarInstalacaoGlobalIsolada({
       throw new Error("The globally synchronized Sema skill differs from the packaged source.");
     }
     if (await existe(path.join(diretorioUsuarioIsolado, ".claude"))) {
-      throw new Error("The global install created a Claude skill root that was not already present.");
+      throw new Error("The global install created a Claude root even though Claude Code was undetected.");
     }
+    await verificarConfiguracoesAgentes({ caminhoTarball, sandbox, executar });
 
     const ambienteSemNodeNpm = {
       ...ambienteGlobal,

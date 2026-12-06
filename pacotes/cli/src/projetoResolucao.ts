@@ -62,7 +62,9 @@ export function resolverSaidaPadrao(
     return path.resolve(saidaExplicita);
   }
 
-  const diretorioPorAlvo = configCarregada?.config.diretoriosSaidaPorAlvo?.[alvo];
+  const diretorios = configCarregada?.config.diretoriosSaidaPorAlvo;
+  const diretorioPorAlvo = diretorios?.[alvo] ?? Object.entries(diretorios ?? {})
+    .find(([chave]) => normalizarAlvo(chave) === alvo)?.[1];
   if (diretorioPorAlvo && configCarregada) {
     return path.resolve(configCarregada.baseDiretorio, diretorioPorAlvo);
   }
@@ -74,7 +76,10 @@ export function resolverSaidaPadrao(
   return path.resolve("./saida");
 }
 
-export function resolverAlvosVerificacao(configCarregada?: ConfiguracaoProjetoCarregada): AlvoGeracao[] {
+export function resolverAlvosVerificacao(configCarregada?: ConfiguracaoProjetoCarregada, alvoExplicito?: string): AlvoGeracao[] {
+  if (alvoExplicito !== undefined) {
+    return [normalizarAlvoObrigatorio(alvoExplicito, "--alvo")];
+  }
   const configurados = configCarregada?.config.alvos;
   const origemConfig = configCarregada?.caminho ?? "sema.config.json";
   const alvos: AlvoGeracao[] = configurados?.length

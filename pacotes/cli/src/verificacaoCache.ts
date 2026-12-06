@@ -16,6 +16,7 @@ export interface EntradaCacheVerificacao {
   modulo: string;
   sucesso: boolean;
   quantidadeTestes: number;
+  quantidadeCasosDeclarados?: number;
   testesExecutados: boolean;
   arquivosGerados: string[];
   geradoEm: string;

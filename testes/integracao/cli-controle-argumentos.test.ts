@@ -47,6 +47,7 @@ const CASOS_INVALIDOS: readonly CasoInvalido[] = [
   { nome: "conteúdo subcomando inválido", args: ["conteudo", "banana", "--json"] },
   { nome: "descobrir subcomando inválido", args: ["descobrir", "banana", "--json"] },
   { nome: "interativo subcomando inválido", args: ["interativo", "banana", "--json"] },
+  { nome: "verificar rejeita alvo sem gerador", args: ["verificar", ".", "--alvo", "java", "--saida", "saida", "--json"] },
 ];
 
 function variantesSensiveis(valor: string): string[] {
@@ -101,6 +102,8 @@ test("validador puro classifica todos os bypasses antes do dispatch", () => {
     ["validar", "arquivo-ausente.sema", "--json"],
     ["compilar", "arquivo-ausente.sema", "--alvo", "cs", "--saida", "saida"],
     ["testar", "arquivo-ausente.sema", "--alvo", "c++", "--saida", "saida"],
+    ["gerar", "rust", "arquivo-ausente.sema", "--saida", "saida"],
+    ["verificar", "arquivo-ausente.sema", "--alvo", "rs", "--json"],
     ["profile", "validar", "software", "arquivo-ausente.sema", "--json"],
     ["author", "validar", "arquivo-ausente.sema", "--json"],
     ["guard", "status", "--json"],

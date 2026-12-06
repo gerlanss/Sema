@@ -1,5 +1,27 @@
 export * from "./design.js";
-export type AlvoGeracao = "typescript" | "python" | "dart" | "lua" | "javascript" | "html" | "css" | "php" | "dotnet" | "cpp";
+export const ALVOS_GERACAO = [
+  "typescript", "python", "dart", "lua", "javascript", "html", "css", "php", "dotnet", "cpp", "rust",
+] as const;
+export type AlvoGeracao = (typeof ALVOS_GERACAO)[number];
+
+const ALIASES_ALVO_GERACAO = {
+  js: "javascript",
+  cs: "dotnet",
+  csharp: "dotnet",
+  "c++": "cpp",
+  cxx: "cpp",
+  cc: "cpp",
+  rs: "rust",
+} as const satisfies Record<string, AlvoGeracao>;
+export type EntradaAlvoGeracao = AlvoGeracao | keyof typeof ALIASES_ALVO_GERACAO;
+
+export function normalizarAlvo(valor?: string): AlvoGeracao | undefined {
+  if (valor !== undefined && Object.hasOwn(ALIASES_ALVO_GERACAO, valor)) {
+    return ALIASES_ALVO_GERACAO[valor as keyof typeof ALIASES_ALVO_GERACAO];
+  }
+  return ALVOS_GERACAO.find((alvo) => alvo === valor);
+}
+
 export type FrameworkGeracao = "base" | "nestjs" | "fastapi";
 
 export interface ArquivoGerado {

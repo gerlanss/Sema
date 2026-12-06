@@ -71,6 +71,7 @@
     "@sema/gerador-php": "file:../gerador-php",
     "@sema/gerador-dotnet": "file:../gerador-dotnet",
     "@sema/gerador-cpp": "file:../gerador-cpp",
+    "@sema/gerador-rust": "file:../gerador-rust",
     "@sema/padroes": "file:../padroes",
     "typescript": "^5.8.3"
   },
@@ -89,6 +90,7 @@
     "@sema/gerador-css",
     "@sema/gerador-php",
     "@sema/gerador-dotnet",
-    "@sema/gerador-cpp"
+    "@sema/gerador-cpp",
+    "@sema/gerador-rust"
   ]
 }

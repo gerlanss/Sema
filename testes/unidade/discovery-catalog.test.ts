@@ -108,6 +108,7 @@ test("filtros por kind, id e domínio são determinísticos", () => {
   assert.deepEqual(profile.entries.map((entry) => entry.id), ["profile.game"]);
 
   const generators = montarCatalogoCapacidades({ kind: "GENERATOR", domain: "geração" });
-  assert.equal(generators.entries.length, 10);
+  assert.equal(generators.entries.length, 11);
+  assert.ok(generators.entries.some((entry) => entry.id === "generator.rust"));
   assert.ok(generators.entries.every((entry) => entry.kind === "GENERATOR"));
 });

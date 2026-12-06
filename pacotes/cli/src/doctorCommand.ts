@@ -12,7 +12,7 @@ import {
   TSX_IMPORTADOR_CLI,
   type ExecucaoComandoExterno,
 } from "./execucoesExternas.js";
-import { resolverToolchainCpp } from "./nativeToolchains.js";
+import { cargoDisponivel, resolverToolchainCpp } from "./nativeToolchains.js";
 
 interface ItemDependenciaComando {
   nome: string;
@@ -44,6 +44,10 @@ function criarItemDependencia(
   return { nome, ok, detalhe, obrigatoria };
 }
 
+function dependenciaCargo(obrigatoria = true): ItemDependenciaComando {
+  return criarItemDependencia("cargo", cargoDisponivel(), "Cargo local para compilar e executar testes Rust", obrigatoria);
+}
+
 function coletarDependenciasDoctor(): DependenciaComandoDoctor[] {
   const python = resolverExecucaoPython();
   const pytest = resolverExecucaoPytest();
@@ -58,7 +62,7 @@ function coletarDependenciasDoctor(): DependenciaComandoDoctor[] {
         criarItemDependencia("dotnet", comandoDisponivel("dotnet"), "ecosistema ASP.NET", false),
         criarItemDependencia("compilador_cpp", Boolean(toolchainCpp), toolchainCpp?.rotulo ?? "GCC, Clang ou MSVC", false),
         criarItemDependencia("go", comandoDisponivel("go"), "ecosistema Go", false),
-        criarItemDependencia("cargo", comandoDisponivel("cargo"), "ecosistema Rust", false),
+        dependenciaCargo(false),
         criarItemDependencia("java", comandoDisponivel("java"), "ecosistema Java/Spring", false),
         criarItemDependencia("code", comandoDisponivel("code", ["--version"]), "VS Code / extensao", false),
       ],
@@ -115,6 +119,7 @@ function coletarDependenciasDoctor(): DependenciaComandoDoctor[] {
         criarItemDependencia("compilador_cpp", Boolean(toolchainCpp), toolchainCpp?.rotulo ?? "GCC, Clang ou MSVC"),
       ],
     },
+    { comando: "verificar/rust", itens: [dependenciaCargo()] },
   ];
 }
 
@@ -215,6 +220,10 @@ export function avaliarDependenciasVerificacao(
       registrar("verificar/cpp", [
         criarItemDependencia("compilador_cpp", Boolean(toolchainCpp), toolchainCpp?.rotulo ?? "GCC, Clang ou MSVC"),
       ]);
+    }
+
+    if (configuracao.alvo === "rust") {
+      registrar("verificar/rust", [dependenciaCargo()]);
     }
   }
 

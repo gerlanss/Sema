@@ -914,7 +914,7 @@ async function main() {
       throw new Error("The npm install did not include @sema/gerador-lua.");
     }
 
-    const arquivosAgentes = ["codex", "opencode", "harness", "install", "decision", "runtime", "command", "writer"];
+    const arquivosAgentes = ["codex", "claude", "opencode", "harness", "install", "decision", "runtime", "command", "writer"];
     for (const arquivo of arquivosAgentes) {
       const relativo = path.join("dist", "agentGuard", arquivo + ".js");
       const [compilado, instalado] = await Promise.all([

@@ -9,13 +9,13 @@ import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { compilarCodigo, temErros } from "../../pacotes/nucleo/dist/index.js";
-import { gerarDotNet } from "../../pacotes/gerador-dotnet/dist/index.js";
-import { gerarCpp } from "../../pacotes/gerador-cpp/dist/index.js";
-import { executarTestesGerados } from "../../pacotes/cli/dist/geracaoCore.js";
-import { normalizarAlvo } from "../../pacotes/cli/dist/projetoConfig.js";
-import { resolverToolchainCpp } from "../../pacotes/cli/dist/nativeToolchains.js";
-import { avaliarDependenciasVerificacao } from "../../pacotes/cli/dist/doctorCommand.js";
+import { compilarCodigo, temErros } from "@sema/nucleo";
+import { gerarDotNet } from "@sema/gerador-dotnet";
+import { gerarCpp } from "@sema/gerador-cpp";
+import { executarTestesGerados } from "../../pacotes/cli/src/geracaoCore.js";
+import { normalizarAlvo } from "../../pacotes/cli/src/projetoConfig.js";
+import { resolverToolchainCpp } from "../../pacotes/cli/src/nativeToolchains.js";
+import { avaliarDependenciasVerificacao } from "../../pacotes/cli/src/doctorCommand.js";
 
 type Arquivo = { caminhoRelativo: string; conteudo: string };
 
@@ -122,7 +122,7 @@ test("gerador .NET materializa guarantees e valida campos expect reais", { concu
     await materializar(base, arquivos);
     const execucao = executarTestesGerados("dotnet", base, arquivos, true);
     assert.equal(execucao.codigoSaida, 0, `${execucao.saidaPadrao}\n${execucao.saidaErro}`);
-    assert.equal(execucao.quantidadeTestes, 4);
+    assert.equal(execucao.quantidadeTestes, ir.tasks.reduce((total, task) => total + task.tests.length, 0));
   } finally {
     await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
   }

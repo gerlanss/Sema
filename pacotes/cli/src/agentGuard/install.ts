@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 import {
   caminhoContido,
   escreverArquivoAtomico,
@@ -24,7 +24,7 @@ export interface OpcoesInstalacaoAgentes {
   ambiente?: NodeJS.ProcessEnv;
 }
 
-type Agente = "codex" | "opencode" | "harness" | "bionic";
+type Agente = "codex" | "opencode" | "harness" | "bionic" | "claude";
 type Estado =
   | "CONFIGURADO"
   | "PENDENTE_CONFIANCA"
@@ -46,8 +46,9 @@ type Contexto = Omit<OpcoesInstalacaoAgentes, "ambiente"> & { ambiente: NodeJS.P
 
 const executar = promisify(execFile);
 const limiteConfiguracao = 1024 * 1024;
-const eventosCodex = ["SessionStart", "PreToolUse", "Stop"] as const;
+const eventosHooksAgente = ["SessionStart", "PreToolUse", "Stop"] as const;
 const marcadorCodex = "Sema agent governance (managed)";
+const marcadorClaude = "Sema agent governance (managed)";
 const marcadorOpenCode = "// SEMA-MANAGED: agent-governance/opencode-v1";
 const marcadorHarness = "# SEMA-MANAGED: agent-governance/deepseek-harness-v1";
 
@@ -79,7 +80,7 @@ async function programa(c: Contexto, nome: string): Promise<string | undefined> 
   return undefined;
 }
 
-async function versaoPrograma(c: Contexto, executavel: string | undefined): Promise<string | undefined> {
+async function versaoPrograma(c: Contexto, executavel: string | undefined, rotulo?: "Claude Code"): Promise<string | undefined> {
   if (!executavel || c.plataforma !== process.platform) return undefined;
   try {
     const opcoes = {
@@ -100,7 +101,8 @@ async function versaoPrograma(c: Contexto, executavel: string | undefined): Prom
         ...opcoes, windowsVerbatimArguments: true,
       })
       : await executar(executavel, ["--version"], opcoes);
-    return /^(?:codex-cli\s+|dsh\s+)?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/u.exec(stdout.trim())?.[1];
+    const linha = rotulo === "Claude Code" ? stdout.trim().replace(/\s+\(Claude Code\)$/u, "") : stdout.trim();
+    return /^(?:codex-cli\s+|dsh\s+)?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/u.exec(linha)?.[1];
   } catch {
     return undefined;
   }
@@ -130,14 +132,18 @@ function pastaConfig(c: Contexto, variavel: string, padrao: string): string {
   return pasta;
 }
 
-async function lerConfiguracao(home: string, destino: string): Promise<string | undefined> {
+async function lerConfiguracaoBytes(home: string, destino: string): Promise<Buffer | undefined> {
   try {
     await validarCadeiaExistente(home, path.dirname(destino));
-    return (await lerArquivoSeguro(destino, limiteConfiguracao, home)).toString("utf8");
+    return await lerArquivoSeguro(destino, limiteConfiguracao, home);
   } catch (erro) {
     if ((erro as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw erro;
   }
+}
+
+async function lerConfiguracao(home: string, destino: string): Promise<string | undefined> {
+  return (await lerConfiguracaoBytes(home, destino))?.toString("utf8");
 }
 
 async function escreverConfiguracao(
@@ -159,6 +165,13 @@ async function adaptador(c: Contexto, agente: Exclude<Agente, "bionic">): Promis
   await validarCadeiaExistente(c.raizPacote, path.dirname(entrada));
   await validarArquivoRegular(entrada, c.raizPacote);
   return entrada;
+}
+
+async function reciboAdaptador(c: Contexto, caminho: string): Promise<string> {
+  return createHash("sha256")
+    .update(await lerArquivoSeguro(caminho, limiteConfiguracao, c.raizPacote))
+    .update(await lerArquivoSeguro(path.join(c.raizPacote, "package.json"), limiteConfiguracao, c.raizPacote))
+    .digest("hex");
 }
 
 function objeto(valor: unknown): valor is Record<string, unknown> {
@@ -202,10 +215,7 @@ async function configurarCodex(c: Contexto): Promise<EstadoIntegracao> {
     return resultado("codex", "NAO_DETECTADO", "codex_ausente");
   }
   const caminho = await adaptador(c, "codex");
-  const recibo = createHash("sha256")
-    .update(await lerArquivoSeguro(caminho, limiteConfiguracao, c.raizPacote))
-    .update(await lerArquivoSeguro(path.join(c.raizPacote, "package.json"), limiteConfiguracao, c.raizPacote))
-    .digest("hex");
+  const recibo = await reciboAdaptador(c, caminho);
   const destino = path.join(raiz, "hooks.json");
   const antes = await lerConfiguracao(c.diretorioUsuario, destino);
   let conteudo: unknown;
@@ -220,7 +230,7 @@ async function configurarCodex(c: Contexto): Promise<EstadoIntegracao> {
   const hooks: Record<string, unknown> = objeto(conteudo.hooks) ? { ...conteudo.hooks } : {};
   const bloqueiaFalhas = codexBloqueiaFalhas(await versaoPrograma(c, cli));
   let precisaEscrever = antes === undefined;
-  for (const evento of eventosCodex) {
+  for (const evento of eventosHooksAgente) {
     const existentes = hooks[evento];
     if (existentes !== undefined && !Array.isArray(existentes)) {
       return resultado("codex", "CONFLITO_CONFIGURACAO", "grupos_hooks_preservados");
@@ -319,11 +329,151 @@ async function identificarBionic(c: Contexto): Promise<EstadoIntegracao> {
     : resultado("bionic", "NAO_DETECTADO", "bionic_ausente");
 }
 
+function versaoClaudeAtinge(versao: string | undefined, patchMinimo: number): boolean {
+  const partes = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/u.exec(versao ?? "");
+  if (!partes) return false;
+  const major = Number(partes[1]);
+  const minor = Number(partes[2]);
+  const patch = Number(partes[3]);
+  const patchCompativel = patch > patchMinimo || (patch === patchMinimo && partes[4] === undefined);
+  return major > 2 || (major === 2 && (minor > 1 || (minor === 1 && patchCompativel)));
+}
+
+async function temGitBashClaude(c: Contexto): Promise<boolean> {
+  const git = await programa(c, "git");
+  const candidatos = [
+    c.ambiente.CLAUDE_CODE_GIT_BASH_PATH,
+    git && path.join(path.dirname(path.dirname(git)), "bin", "bash.exe"),
+    ...[c.ambiente.ProgramFiles, c.ambiente["ProgramFiles(x86)"]].map((pasta) =>
+      pasta && path.join(pasta, "Git", "bin", "bash.exe")),
+    c.ambiente.LOCALAPPDATA && path.join(c.ambiente.LOCALAPPDATA, "Programs", "Git", "bin", "bash.exe"),
+  ];
+  for (const candidato of candidatos) {
+    if (candidato && path.isAbsolute(candidato) && await existe(candidato)) return true;
+  }
+  return false;
+}
+
+function grupoNossoClaude(grupo: unknown): boolean {
+  if (!objeto(grupo) || !Array.isArray(grupo.hooks)) return false;
+  return grupo.hooks.some((hook: unknown) => objeto(hook) && hook.statusMessage === marcadorClaude);
+}
+
+function grupoClaudePodeAtualizar(grupo: unknown, evento: string): boolean {
+  if (!objeto(grupo) || Object.keys(grupo).length !== 1 || !Array.isArray(grupo.hooks) || grupo.hooks.length !== 1) return false;
+  const hook: unknown = grupo.hooks[0];
+  if (!objeto(hook) || hook.type !== "command" || hook.timeout !== 20 || hook.statusMessage !== marcadorClaude
+    || typeof hook.command !== "string" || (hook.onFailure !== undefined && hook.onFailure !== "block")
+    || !Object.keys(hook).every((chave) => ["type", "timeout", "statusMessage", "command", "args", "onFailure"].includes(chave))) {
+    return false;
+  }
+  if (Array.isArray(hook.args)) {
+    const [script, eventoSalvo, recibo] = hook.args;
+    return hook.args.length === 3 && path.isAbsolute(hook.command) && eventoSalvo === evento
+      && typeof script === "string" && path.isAbsolute(script) && /[\\/]agentGuard[\\/]claude\.js$/u.test(script)
+      && typeof recibo === "string" && /^[a-f0-9]{64}$/u.test(recibo);
+  }
+  if (hook.args !== undefined) return false;
+  const legado = /^'[^'\r\n]*(?:'\\''[^'\r\n]*)*' '[^'\r\n]*(?:'\\''[^'\r\n]*)*\/agentGuard\/claude\.js' (SessionStart|PreToolUse|Stop) [a-f0-9]{64}$/u;
+  return legado.exec(hook.command)?.[1] === evento;
+}
+
+async function gravarConfiguracaoClaude(c: Contexto, destino: string, antes: Buffer | undefined, depois: string): Promise<void> {
+  if (antes) {
+    const hash = createHash("sha256").update(antes).digest("hex");
+    const backup = path.join(path.dirname(destino), "sema-backups", "settings." + hash + ".json");
+    const copia = await lerConfiguracaoBytes(c.diretorioUsuario, backup);
+    if (!copia) await escreverArquivoAtomico(c.diretorioUsuario, backup, antes, 0o600);
+    else if (!copia.equals(antes)) throw new Error("backup_configuracao_divergente");
+  }
+  const atual = await lerConfiguracaoBytes(c.diretorioUsuario, destino);
+  if (antes ? !atual?.equals(antes) : atual !== undefined) throw new Error("config_modificada_concorrentemente");
+  await escreverArquivoAtomico(c.diretorioUsuario, destino, depois, 0o600);
+}
+
+async function configurarClaude(c: Contexto): Promise<EstadoIntegracao> {
+  const raiz = pastaConfig(c, "CLAUDE_CONFIG_DIR", ".claude");
+  const nativo = path.join(c.diretorioUsuario, ".local", "bin", c.plataforma === "win32" ? "claude.exe" : "claude");
+  const cli = await programa(c, "claude") ?? (await existe(nativo) ? nativo : undefined);
+  if (!cli && !await existe(raiz, true)) return resultado("claude", "NAO_DETECTADO", "claude_code_ausente");
+
+  const destino = path.join(raiz, "settings.json");
+  const antes = await lerConfiguracaoBytes(c.diretorioUsuario, destino);
+  let configuracao: unknown;
+  try {
+    configuracao = antes ? JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(antes)) : {};
+  } catch {
+    return resultado("claude", "CONFLITO_CONFIGURACAO", "claude_settings_json_invalido_preservado");
+  }
+  if (!objeto(configuracao) || (configuracao.hooks !== undefined && !objeto(configuracao.hooks))) {
+    return resultado("claude", "CONFLITO_CONFIGURACAO", "claude_formato_hooks_preservado");
+  }
+  if (configuracao.disableAllHooks === true || configuracao.allowManagedHooksOnly === true) {
+    return resultado("claude", "CONFLITO_CONFIGURACAO", "claude_hooks_usuario_desativados_preservados");
+  }
+
+  const caminho = await adaptador(c, "claude");
+  const recibo = await reciboAdaptador(c, caminho);
+  // Claude substitui placeholders em command e args, inclusive sem shell.
+  if ([c.executavelNode, caminho].some((valor) => valor.includes("${") || /[\r\n]/u.test(valor))) {
+    throw new Error("claude_caminho_adaptador_invalido");
+  }
+  const versao = await versaoPrograma(c, cli, "Claude Code");
+  const execDireto = !versao || versaoClaudeAtinge(versao, 139);
+  // Em 2.1.120 a 2.1.138 no Windows o shell padrão depende de Git Bash.
+  if (!execDireto && c.plataforma === "win32" && versaoClaudeAtinge(versao, 120) && !await temGitBashClaude(c)) {
+    return resultado("claude", "VERSAO_SEM_INTERCEPTACAO_CONFIRMADA", "claude_atualizar_para_hooks_sem_shell");
+  }
+  const bloqueiaFalhas = versaoClaudeAtinge(versao, 295);
+  const hooks = objeto(configuracao.hooks) ? { ...configuracao.hooks } : {};
+  let alterado = false;
+  for (const evento of eventosHooksAgente) {
+    const existentes = hooks[evento];
+    if (existentes !== undefined && !Array.isArray(existentes)) {
+      return resultado("claude", "CONFLITO_CONFIGURACAO", "claude_grupos_hooks_preservados");
+    }
+    const grupos: unknown[] = existentes ?? [];
+    const nossos = grupos.filter(grupoNossoClaude);
+    if (nossos.length > 1 || (nossos.length === 1 && !grupoClaudePodeAtualizar(nossos[0], evento))) {
+      return resultado("claude", "CONFLITO_CONFIGURACAO", "claude_hook_sema_modificado_preservado");
+    }
+    const argumentos = [caminho, evento, recibo];
+    const shellCommand = () => {
+      const prefixo = [c.executavelNode, caminho]
+        .map((valor) => shellLiteral(c.plataforma === "win32" ? valor.replaceAll("\\", "/") : valor)).join(" ");
+      return prefixo + " " + evento + " " + recibo;
+    };
+    const proximo = {
+      hooks: [{
+        type: "command",
+        ...(execDireto ? { command: c.executavelNode, args: argumentos } : { command: shellCommand() }),
+        timeout: 20,
+        statusMessage: marcadorClaude,
+        ...(bloqueiaFalhas && evento === "PreToolUse" ? { onFailure: "block" } : {}),
+      }],
+    };
+    if (nossos.length === 0) {
+      hooks[evento] = [...grupos, proximo];
+      alterado = true;
+    } else if (!isDeepStrictEqual(nossos[0], proximo)) {
+      hooks[evento] = grupos.map((grupo) => grupo === nossos[0] ? proximo : grupo);
+      alterado = true;
+    }
+  }
+  if (alterado) {
+    await gravarConfiguracaoClaude(c, destino, antes, JSON.stringify({ ...configuracao, hooks }, null, 2) + "\n");
+  }
+  return resultado("claude", "PENDENTE_CONFIANCA", bloqueiaFalhas
+    ? "reabrir_claude_code_validar_hooks_workspace"
+    : "reabrir_claude_code_validar_hooks_falha_do_runtime_nao_confirmada", alterado);
+}
+
 const configuradores = {
   codex: configurarCodex,
   opencode: configurarOpenCode,
   harness: configurarHarness,
   bionic: identificarBionic,
+  claude: configurarClaude,
 } satisfies Record<Agente, (c: Contexto) => Promise<EstadoIntegracao>>;
 
 export async function instalarIntegracoesAgente(opcoes: OpcoesInstalacaoAgentes): Promise<EstadoIntegracao[]> {

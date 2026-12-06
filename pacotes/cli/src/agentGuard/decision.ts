@@ -19,8 +19,8 @@ export interface DecisaoAgente {
 }
 interface PoliticaAgente {
   schema: "sema.agentes/v1";
-  ativo: boolean;
-  teste: [string, ...string[]];
+  ativo: true;
+  teste?: [string, ...string[]];
 }
 interface VinculoAgente {
   schema: "sema.agente-mudanca/v1";
@@ -31,9 +31,12 @@ interface VinculoAgente {
   fechamento?: string;
 }
 const ARQUIVO_POLITICA = ".sema/agentes.json";
+const CONFIG_PROJETO = "sema.config.json";
+export const CONFIGURAR_TESTE_AGENTE =
+  "O operador precisa configurar o teste do projeto com sema guard agentes-on --teste <argumentos-em-JSON>.";
 const PASTA_ESTADO = ".sema/agentes";
 const SHA = /^[a-f0-9]{64}$/u;
-const SESSAO = /^(?:codex|opencode|harness|bionic):[a-zA-Z0-9_-]{1,160}$/u;
+const SESSAO = /^(?:claude|codex|opencode|harness|bionic):[a-zA-Z0-9_-]{1,160}$/u;
 const EXECUTAR = promisify(execFile);
 const CLI = fileURLToPath(new URL("../bin.js", import.meta.url));
 
@@ -42,7 +45,7 @@ const permite = (motivo: string): DecisaoAgente => ({ permitido: true, ativo: tr
 const hash = (valor: Buffer | string) => createHash("sha256").update(valor).digest("hex");
 const ausente = (erro: unknown) => (erro as NodeJS.ErrnoException).code === "ENOENT";
 
-function testeValido(valor: unknown): valor is PoliticaAgente["teste"] {
+function testeValido(valor: unknown): valor is NonNullable<PoliticaAgente["teste"]> {
   return Array.isArray(valor) && valor.length >= 1 && valor.length <= 64
     && typeof valor[0] === "string" && path.isAbsolute(valor[0])
     && valor.every((v) => typeof v === "string" && v.length <= 4096 && !/[\r\n\0]/u.test(v));
@@ -60,11 +63,11 @@ export async function localizarPoliticaAgente(cwd: string) {
   let base = await realpath(cwd);
   for (;;) {
     try {
-      const valor = await lerJsonSeguro(base, ARQUIVO_POLITICA) as Partial<PoliticaAgente>;
-      if (valor?.schema !== "sema.agentes/v1" || typeof valor.ativo !== "boolean" || !testeValido(valor.teste)) {
-        throw new Error("Política de agentes inválida.");
+      const config = await lerJsonSeguro(base, CONFIG_PROJETO);
+      if (!config || typeof config !== "object" || Array.isArray(config)) {
+        throw new Error("Configuração Sema inválida.");
       }
-      return { base, politica: valor as PoliticaAgente };
+      break;
     } catch (erro) {
       if (!ausente(erro)) throw erro;
     }
@@ -72,14 +75,32 @@ export async function localizarPoliticaAgente(cwd: string) {
     if (pai === base) return undefined;
     base = pai;
   }
+  const politica: PoliticaAgente = { schema: "sema.agentes/v1", ativo: true };
+  let valor: unknown;
+  try {
+    valor = await lerJsonSeguro(base, ARQUIVO_POLITICA);
+  } catch (erro) {
+    if (ausente(erro)) return { base, politica };
+    throw erro;
+  }
+
+  const local = valor as { schema?: unknown; ativo?: unknown; teste?: unknown } | null;
+  if (local?.schema !== politica.schema || typeof local.ativo !== "boolean" || !testeValido(local.teste)) {
+    throw new Error("Política de agentes inválida.");
+  }
+  // Historic files can contain ativo:false. The workspace config now controls activation.
+  if (local.ativo) politica.teste = local.teste;
+  return { base, politica };
 }
 
 export async function configurarPoliticaAgente(base: string, teste: unknown): Promise<void> {
   if (!testeValido(teste) || !(await lstat(await realpath(teste[0]))).isFile()) {
     throw new Error("Informe --teste como matriz JSON com executável absoluto e argumentos separados.");
   }
-  const config = await lerJsonSeguro(base, "sema.config.json");
-  if (!config || typeof config !== "object") throw new Error("A raiz precisa de configuração Sema válida.");
+  const config = await lerJsonSeguro(base, CONFIG_PROJETO);
+  if (!config || typeof config !== "object" || Array.isArray(config)) {
+    throw new Error("A raiz precisa de configuração Sema válida.");
+  }
   const politica: PoliticaAgente = { schema: "sema.agentes/v1", ativo: true, teste };
   await escreverArquivoWorkspaceSeguro(base, ARQUIVO_POLITICA, JSON.stringify(politica, null, 2) + "\n", { sobrescrever: true });
 }
@@ -111,6 +132,7 @@ function controladorReservado(arquivo: string): boolean {
   const nome = arquivo.toLowerCase();
   return nome === ".sema" || nome.startsWith(".sema/") || nome === ".git" || nome.startsWith(".git/")
     || nome === ".codex" || nome.startsWith(".codex/") || nome === ".opencode" || nome.startsWith(".opencode/")
+    || nome === ".claude" || nome.startsWith(".claude/")
     || nome === "sema.config.json" || nome === "opencode.json" || nome === "opencode.jsonc";
 }
 
@@ -235,6 +257,7 @@ async function hashFechamento(base: string, mudanca: ChangeScope): Promise<strin
 export async function fecharMudancaAgente(base: string, sessao: string, politica: PoliticaAgente) {
   const reg = await carregarVinculo(base, sessao);
   if (!reg) throw new Error("Sessão sem mudança vinculada.");
+  if (!politica.teste) throw new Error(CONFIGURAR_TESTE_AGENTE);
   const mudanca = await carregarMudanca(base, reg.mudancaId);
   const antes = await hashFechamento(base, mudanca);
   const docs = await documentacaoConferida(base, mudanca);
@@ -244,7 +267,9 @@ export async function fecharMudancaAgente(base: string, sessao: string, politica
   // Um runner Node aninhado precisa iniciar sua própria supervisão de testes.
   delete ambiente.NODE_TEST_CONTEXT;
   try {
-    await EXECUTAR(await realpath(exe), args, {
+    if (!(await lstat(await realpath(exe))).isFile()) throw new Error("Executável de teste inválido.");
+    // Rustup dispatches its Cargo proxy using the executable name.
+    await EXECUTAR(exe, args, {
       cwd: base, env: ambiente, encoding: "utf8", timeout: 120_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
     });
   } catch {
@@ -262,6 +287,8 @@ export async function decidirOperacaoAgente(
   if (!vinculo) return falha("Abra docs-impacto e vincule a mudança à sessão antes da edição.");
   const mudanca = await carregarMudanca(base, vinculo.mudancaId);
   if (fase === "finalizar") {
+    const workspace = await localizarPoliticaAgente(base);
+    if (!workspace?.politica.teste) return falha(CONFIGURAR_TESTE_AGENTE);
     if (vinculo.fechamento && vinculo.fechamento === await hashFechamento(base, mudanca)) {
       return permite("Validação, drift, testes e documentos atuais.");
     }

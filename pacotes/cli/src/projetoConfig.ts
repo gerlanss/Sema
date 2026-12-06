@@ -3,7 +3,7 @@
 
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { AlvoGeracao, FrameworkGeracao } from '@sema/padroes';
+import type { FrameworkGeracao } from '@sema/padroes';
 import type { EstruturaSaida, FonteLegado, ModoAdocao } from './tipos.js';
 import { caminhoExiste } from './projetoBusca.js';
 import type { ConfiguracaoProjetoCarregada, SemaConfigProjeto } from './projetoTipos.js';
@@ -61,21 +61,7 @@ export function normalizarFrameworkGeracao(valor?: string): FrameworkGeracao {
   return "base";
 }
 
-export function normalizarAlvo(valor?: string): AlvoGeracao | undefined {
-  if (valor === "typescript" || valor === "python" || valor === "dart" || valor === "lua" || valor === "javascript" || valor === "html" || valor === "css" || valor === "php" || valor === "dotnet" || valor === "cpp") {
-    return valor;
-  }
-  if (valor === "js") {
-    return "javascript";
-  }
-  if (valor === "cs" || valor === "csharp") {
-    return "dotnet";
-  }
-  if (valor === "c++" || valor === "cxx" || valor === "cc") {
-    return "cpp";
-  }
-  return undefined;
-}
+export { normalizarAlvo } from '@sema/padroes';
 
 export function normalizarFonteLegado(valor: string): FonteLegado | undefined {
   if (valor === "js") {

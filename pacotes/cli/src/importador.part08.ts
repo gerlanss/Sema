@@ -357,12 +357,36 @@ export async function resolverArquivoRustParaSimbolo(
 
   const moduloPartes = partes.slice(0, -1);
   const baseAtual = path.dirname(relacaoFonte);
-  const candidatos = [
-    path.join(baseAtual, ...moduloPartes) + ".rs",
-    path.join(baseAtual, ...moduloPartes, "mod.rs"),
-    path.join("src", ...moduloPartes) + ".rs",
-    path.join("src", ...moduloPartes, "mod.rs"),
-  ];
+  const segmentos = path.normalize(relacaoFonte).split(path.sep);
+  const src = segmentos.lastIndexOf("src");
+  const raizCrate = src >= 0 ? path.join(...segmentos.slice(0, src + 1)) : "";
+  const nomeArquivo = path.basename(relacaoFonte, ".rs");
+  const baseModulo = ["main", "lib", "mod"].includes(nomeArquivo) ? baseAtual : path.join(baseAtual, nomeArquivo);
+
+  let bases: string[];
+  if (moduloPartes[0] === "crate") {
+    moduloPartes.shift();
+    bases = [raizCrate];
+  } else if (moduloPartes[0] === "self") {
+    moduloPartes.shift();
+    bases = [baseModulo];
+  } else if (moduloPartes[0] === "super") {
+    let pai = baseModulo;
+    while (moduloPartes[0] === "super") {
+      if (pai === raizCrate || pai === "." || !pai) return path.join(diretorio, relacaoFonte);
+      moduloPartes.shift();
+      pai = path.dirname(pai);
+    }
+    bases = [pai];
+  } else {
+    bases = [baseModulo, baseAtual, raizCrate];
+  }
+  const candidatos = [...new Set(bases.flatMap((base) => {
+    const modulo = path.join(base, ...moduloPartes);
+    return moduloPartes.length ? [modulo + ".rs", path.join(modulo, "mod.rs")] : [
+      path.join(modulo, "lib.rs"), path.join(modulo, "main.rs"), path.join(modulo, "mod.rs"), modulo + ".rs",
+    ];
+  }))];
 
   for (const candidato of candidatos) {
     const absoluto = path.join(diretorio, candidato);

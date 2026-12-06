@@ -166,6 +166,7 @@ sema compilar contratos/app.sema --alvo python --saida .tmp/app-py --estrutura m
 sema compilar contratos/app.sema --alvo php --saida .tmp/app-php --estrutura modulos
 sema compilar contratos/app.sema --alvo dotnet --saida .tmp/app-dotnet --estrutura modulos
 sema compilar contratos/app.sema --alvo cpp --saida .tmp/app-cpp --estrutura modulos
+sema compilar contratos/app.sema --alvo rust --saida .tmp/app-rust
 ```
 
 Generated artifacts include `SEMA-GOVERNED` headers and must stay aligned with
@@ -179,6 +180,7 @@ sema diagnosticos contratos/app.sema --json
 sema testar contratos/app.sema --alvo typescript --saida .tmp/app-tests
 sema testar contratos/app.sema --alvo dotnet --saida .tmp/app-dotnet-tests
 sema testar contratos/app.sema --alvo cpp --saida .tmp/app-cpp-tests
+sema testar contratos/app.sema --alvo rust --saida .tmp/app-rust-tests
 sema verificar contratos/app.sema --saida .tmp/app-check --json
 ```
 

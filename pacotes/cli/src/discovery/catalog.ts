@@ -1,7 +1,7 @@
 // SEMA-GOVERNED: sema.produto.descoberta_capacidades, sema.produto.governanca_ia.drift.cache.modos
 // Descrição: registro canônico derivado de profiles, conteúdo e sistemas interativos.
 
-import type { AlvoGeracao } from "@sema/padroes";
+import { ALVOS_GERACAO } from "@sema/padroes";
 import {
   ALIASES_PROFILE,
   CAPABILITY_MATRIX_GOVERNANCA,
@@ -38,19 +38,6 @@ const PROFILE_LABELS: Record<PerfilSemanticoValidavel, string> = {
   propostas: "Propostas comerciais",
   conversas: "Conversas",
 };
-
-const ALVOS_GERACAO = [
-  "typescript",
-  "python",
-  "dart",
-  "lua",
-  "javascript",
-  "html",
-  "css",
-  "php",
-  "dotnet",
-  "cpp",
-] as const satisfies readonly AlvoGeracao[];
 
 type CapabilityConteudo = (typeof CAPABILITIES_CONTEUDO_PADRAO)[number];
 
@@ -507,7 +494,7 @@ function entradasGeradores(): DiscoveryEntry[] {
     related: ["flow.contract-verification"],
     source: "@sema/padroes.AlvoGeracao",
     extensible: false,
-    aliases: [`gerador ${alvo}`, `generator ${alvo}`],
+    aliases: [`gerador ${alvo}`, `generator ${alvo}`, ...(alvo === "rust" ? ["cargo", "gerador rs"] : [])],
   }));
 }
 

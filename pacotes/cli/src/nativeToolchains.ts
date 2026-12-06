@@ -1,11 +1,12 @@
 // SEMA-GOVERNED
 // Módulo: sema.produto.geradores_nativos
 // Contrato: contratos/sema/geradores_nativos.sema
-// Descrição: detecta e executa toolchains C++ locais sem baixar dependências.
+// Descrição: detecta e executa toolchains C++ e Rust locais sem baixar dependências.
 
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { comandoDisponivel } from "./execucoesExternas.js";
 
 export type TipoToolchainCpp = "gcc" | "clang" | "msvc" | "msvc-devcmd";
 
@@ -20,6 +21,10 @@ export interface ResultadoComandoNativo {
   codigoSaida: number;
   saidaPadrao: string;
   saidaErro: string;
+}
+
+export interface ResultadoTestesCargo extends ResultadoComandoNativo {
+  quantidadeTestes: number;
 }
 
 const TIMEOUT_DETECCAO_MS = 5_000;
@@ -171,4 +176,36 @@ export function executarBinarioNativo(
     windowsHide: true,
   });
   return resultadoComando(resultado, "Falha ao executar os testes C++ compilados.");
+}
+
+export function cargoDisponivel(): boolean {
+  return comandoDisponivel("cargo", ["--version"], false);
+}
+
+export function executarTestesCargo(manifesto: string, casosEsperados: number): ResultadoTestesCargo {
+  const diretorio = path.dirname(manifesto);
+  const execucao = spawnSync("cargo", [
+    "test", "--offline", "--tests", "--no-fail-fast", "--color", "never",
+    "--manifest-path", manifesto, "--target-dir", path.join(diretorio, "target"),
+  ], {
+    cwd: diretorio,
+    stdio: ["ignore", "pipe", "pipe"],
+    encoding: "utf8",
+    timeout: TIMEOUT_COMPILACAO_MS,
+    windowsHide: true,
+  });
+  const resultado = resultadoComando(execucao, execucao.status === 0 ? "" : "Falha ao executar os testes Rust com Cargo.");
+  let quantidadeTestes = 0;
+  for (const resumo of resultado.saidaPadrao.matchAll(/^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed;/gm)) {
+    quantidadeTestes += Number(resumo[1]) + Number(resumo[2]);
+  }
+  if (resultado.codigoSaida === 0 && quantidadeTestes < casosEsperados) {
+    return {
+      ...resultado,
+      codigoSaida: 1,
+      quantidadeTestes,
+      saidaErro: `${resultado.saidaErro}Cargo executou ${quantidadeTestes} de ${casosEsperados} testes Rust gerados.\n`,
+    };
+  }
+  return { ...resultado, quantidadeTestes };
 }

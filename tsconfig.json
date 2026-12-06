@@ -13,6 +13,7 @@
     { "path": "./pacotes/gerador-php" },
     { "path": "./pacotes/gerador-dotnet" },
     { "path": "./pacotes/gerador-cpp" },
+    { "path": "./pacotes/gerador-rust" },
     { "path": "./pacotes/cli" }
   ]
 }

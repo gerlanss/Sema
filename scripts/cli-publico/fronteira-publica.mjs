@@ -30,7 +30,7 @@ const PACOTES_RUNTIME_PUBLICOS = [
   "@sema/nucleo", "@sema/padroes", "@sema/gerador-lua", "@sema/gerador-typescript",
   "@sema/gerador-python", "@sema/gerador-dart", "@sema/gerador-javascript",
   "@sema/gerador-html", "@sema/gerador-css", "@sema/gerador-php",
-  "@sema/gerador-dotnet", "@sema/gerador-cpp",
+  "@sema/gerador-dotnet", "@sema/gerador-cpp", "@sema/gerador-rust",
 ];
 
 function removerDetectorMigracaoLegada(arquivo, conteudo) {

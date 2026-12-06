@@ -208,6 +208,8 @@ test("cli importa projeto Rust Axum legado e gera route + task com impl rust", a
     const arquivo = await readFile(path.join(base, "sema", "handlers.sema"), "utf8");
     assert.match(arquivo, /route health_publico/);
     assert.match(arquivo, /rust: src\.handlers\.health/);
+    assert.match(arquivo, /caminho: "\/health\/\{id\}"/);
+    assert.match(arquivo, /id: Inteiro required/);
   } finally {
     await rm(base, { recursive: true, force: true });
   }
