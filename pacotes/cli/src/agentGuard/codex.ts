@@ -15,6 +15,7 @@ const ferramentasLeitura = new Set([
 ]);
 const ferramentasShell = new Set(["Bash", "exec_command", "shell_command", "functions.exec_command"]);
 const ferramentasPatch = new Set(["apply_patch", "functions.apply_patch"]);
+const ferramentasCua = new Set(["mcp__cua_repl__js", "mcp__cua_repl.js"]);
 
 function nomeEvento(valor: unknown): EventoCodex | undefined {
   if (valor === "SessionStart" || valor === "PreToolUse" || valor === "Stop") return valor;
@@ -43,12 +44,14 @@ function classificarFerramenta(
   entrada: Record<string, unknown>,
   cwd: string,
   arquivosApplyPatch: (texto: string) => string[],
-): { fase: "ler" | "shell" | "editar" | "desconhecido"; comando?: string; arquivos?: string[] } {
+): { fase: "ler" | "shell" | "editar" | "navegador" | "desconhecido";
+  comando?: string; arquivos?: string[]; entradaNavegador?: unknown } {
   const ferramenta = entrada.tool_name;
   if (typeof ferramenta !== "string") return { fase: "desconhecido" };
   const argumentos = objeto(entrada.tool_input);
   const comando = argumentos?.command;
 
+  if (ferramentasCua.has(ferramenta)) return { fase: "navegador", entradaNavegador: entrada.tool_input };
   if (ferramentasLeitura.has(ferramenta)) return { fase: "ler" };
   if (ferramentasShell.has(ferramenta) && typeof comando === "string") {
     const workdir = argumentos?.workdir;
@@ -75,7 +78,8 @@ export async function executarHookCodex(entrada: unknown, eventoEsperado?: Event
   const cwd = dados?.cwd;
   const sessao = dados?.session_id;
   if (!dados || !evento || (eventoEsperado && evento !== eventoEsperado) ||
-      typeof cwd !== "string" || !path.isAbsolute(cwd) || typeof sessao !== "string" || !sessao) {
+      typeof cwd !== "string" || !path.isAbsolute(cwd) || typeof sessao !== "string" || !sessao ||
+      (evento === "Stop" && dados.stop_hook_active !== undefined && typeof dados.stop_hook_active !== "boolean")) {
     return bloquear(eventoEsperado ?? evento ?? "PreToolUse", motivoFalha);
   }
 
@@ -95,7 +99,12 @@ export async function executarHookCodex(entrada: unknown, eventoEsperado?: Event
         },
       };
     }
-    return decisao.permitido ? {} : bloquear(evento, decisao.motivo);
+    if (decisao.permitido) return {};
+    // O Codex já pediu uma continuação neste turno. Informe a pendência sem gerar outro prompt.
+    if (evento === "Stop" && dados.stop_hook_active === true) {
+      return { systemMessage: `SEMA: A mudança continua pendente. ${decisao.motivo}` };
+    }
+    return bloquear(evento, decisao.motivo);
   } catch {
     return bloquear(evento, motivoFalha);
   }

@@ -9,13 +9,33 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { executarHookCodex } from "../../pacotes/cli/src/agentGuard/codex.js";
 import { OpenCodeSema } from "../../pacotes/cli/src/agentGuard/opencode.js";
-import { avaliarEventoAgente } from "../../pacotes/cli/src/agentGuard/runtime.js";
+import { avaliarEventoAgente } from "../../pacotes/cli/dist/agentGuard/runtime.js";
 
 const cli = fileURLToPath(new URL("../../pacotes/cli/dist/bin.js", import.meta.url));
 const contrato = "contratos/calculo.sema";
 const alvo = "app.js";
 const origem = "// SEMA-GOVERNED: laboratorio.calculo\n// Descrição: calcula o total do relatório.\n"
   + "function somar(valor) { return valor + 2; }\nmodule.exports = { somar };\n";
+const orientacaoAgente = [
+  "# Agent workflow",
+  "Read the exact module contract before editing the calculation.",
+  "Use the scoped guard to prepare the scaffold and validate impact.",
+  "Run the application tests after changes and compare the expected total.",
+  "If the reported total differs, revert the scoped edit and rerun the test.",
+  "",
+].join("\n");
+const contratoCalculo = [
+  "module laboratorio.calculo {",
+  '  docs { resumo: "Calculates the report total maintained in the application." }',
+  "  task somar {",
+  "    input { valor: Inteiro required }",
+  "    output { total: Inteiro }",
+  "    guarantees { total existe }",
+  "    impl { js: app.somar }",
+  '    vinculos { arquivo: "app.js" simbolo: app.somar }',
+  "  }",
+  "}",
+].join("\n");
 
 test("native tool decisions require a scoped change, a real scaffold, and current closure evidence", async (t) => {
   const tmp = path.resolve(".tmp");
@@ -24,24 +44,13 @@ test("native tool decisions require a scoped change, a real scaffold, and curren
   t.after(() => rm(base, { recursive: true, force: true }));
   const cwd = path.join(base, "governed");
   await mkdir(path.join(cwd, "contratos"), { recursive: true });
-  await writeFile(path.join(cwd, "AGENTS.md"), "# Agent workflow\nRead the exact module contract before editing the calculation.\nUse the scoped guard to prepare the scaffold and validate impact.\nRun the application tests after changes and compare the expected total.\nIf the reported total differs, revert the scoped edit and rerun the test.\n");
+  await writeFile(path.join(cwd, "AGENTS.md"), orientacaoAgente);
   await writeFile(path.join(cwd, "README.md"), "# Local calculation\nThis workspace calculates the report total using the values provided in the source.\nRun the local calculation test when modifying the module and check its documented result.\nA failing application test prevents the current session from closing the change.\n");
   await writeFile(path.join(cwd, "sema.config.json"), JSON.stringify({
     origens: ["./contratos"], diretoriosCodigo: ["."], alvoPadrao: "javascript",
     alvos: ["javascript"], framework: "base", saida: "./.tmp/generated", modoEstrito: true,
   }));
-  await writeFile(path.join(cwd, contrato), [
-    "module laboratorio.calculo {",
-    '  docs { resumo: "Calculates the report total maintained in the application." }',
-    "  task somar {",
-    "    input { valor: Inteiro required }",
-    "    output { total: Inteiro }",
-    "    guarantees { total existe }",
-    "    impl { js: app.somar }",
-    '    vinculos { arquivo: "app.js" simbolo: app.somar }',
-    "  }",
-    "}",
-  ].join("\n"));
+  await writeFile(path.join(cwd, contrato), contratoCalculo);
   await writeFile(path.join(cwd, alvo), origem);
   await writeFile(path.join(cwd, "package.json"), JSON.stringify({ type: "commonjs" }));
   await writeFile(path.join(cwd, "calculo.test.js"), [
@@ -99,6 +108,13 @@ test("native tool decisions require a scoped change, a real scaffold, and curren
   aprovado(...leitura.proximasChamadas.finalizar.slice(0, -1));
   const preparado = aprovado("guard", "vincular", "--sessao", sessao, "--mudanca-id", leitura.mudancaId);
   assert.ok((await readdir(path.join(cwd, preparado.scaffold))).length > 0);
+  const multiplos = aprovado("guard", "vincular", "--sessao", "codex:multiplos",
+    "--mudanca-id", leitura.mudancaId, "--alvo", "js", "--alvo", "python");
+  assert.deepEqual(multiplos.alvos, ["javascript", "python"]);
+  assert.deepEqual(multiplos.compilacoes.map(({ alvo }: { alvo: string }) => alvo), multiplos.alvos);
+  for (const { saida } of multiplos.compilacoes) {
+    assert.ok((await readdir(path.join(cwd, saida))).length > 0);
+  }
   assert.deepEqual(await aplicarPatch(), {});
   const semRunner = sema("guard", "fechar", "--sessao", sessao);
   assert.equal(semRunner.ok, false);
@@ -145,5 +161,376 @@ test("native tool decisions require a scoped change, a real scaffold, and curren
   await writeFile(path.join(nested, "sema.config.json"), "{}");
   const reinicio = await avaliarEventoAgente({ cliente: "opencode", cwd: nested, sessao: "nested", fase: "inicio" });
   assert.equal(reinicio.ativo, true);
-  assert.match(reinicio.motivo, /agentes-on/u);
+  assert.equal(reinicio.permitido, true, reinicio.motivo);
+  assert.match(reinicio.motivo, /Declare a tecnologia com --alvo/u);
+  assert.doesNotMatch(reinicio.motivo, /agentes-on/u);
+});
+
+for (const tecnologia of ["rust", "python"] as const) {
+  test("the " + tecnologia + " runner closes a change without registration and reports test failures", async (t) => {
+    const comando = tecnologia === "rust" ? "cargo" : "pytest";
+    const disponibilidade = spawnSync(comando, ["--version"], { windowsHide: true, timeout: 5_000 });
+    if (disponibilidade.status !== 0) {
+      t.skip(comando + " indisponível");
+      return;
+    }
+
+    const tmp = path.resolve(".tmp");
+    await mkdir(tmp, { recursive: true });
+    const cwd = await mkdtemp(path.join(tmp, "agent-auto-"));
+    t.after(() => rm(cwd, { recursive: true, force: true, maxRetries: 5 }));
+    await mkdir(path.join(cwd, "contratos"));
+    await writeFile(path.join(cwd, "AGENTS.md"), orientacaoAgente);
+    await writeFile(path.join(cwd, "README.md"), "# Reports\nThe calculation returns a report value used by the test suite.\nRun the tests to verify the application before closing a change.\n");
+    await writeFile(path.join(cwd, "sema.config.json"), JSON.stringify({ origens: ["contratos"], diretoriosCodigo: ["."], framework: "base" }));
+    await writeFile(path.join(cwd, contrato), contratoCalculo);
+    await writeFile(path.join(cwd, alvo), origem);
+    const teste = "it_reports_the_right_total";
+    const caminhoTeste = tecnologia === "rust" ? "src/lib.rs" : "tests/test_guard.py";
+    const programa = (total: number) => tecnologia === "rust"
+      ? "#[test]\nfn " + teste + "() { assert_eq!(" + total + ", 5); }\n"
+      : "from modelo_relatorio import ESPERADO\n\ndef test_" + teste + "():\n    assert " + total + " == ESPERADO\n";
+    if (tecnologia === "rust") {
+      await mkdir(path.join(cwd, "src"));
+      await writeFile(path.join(cwd, "Cargo.toml"), '[package]\nname = "sema-guard-test"\nversion = "0.1.0"\nedition = "2021"\n');
+    }
+    if (tecnologia === "python") {
+      await mkdir(path.join(cwd, "tests"));
+      await mkdir(path.join(cwd, "work", "backup"), { recursive: true });
+      await writeFile(path.join(cwd, "modelo_relatorio.py"), "ESPERADO = 5\n");
+      await writeFile(path.join(cwd, "work", "backup", "test_arquivado.py"), "raise RuntimeError('teste arquivado')\n");
+    }
+    await writeFile(path.join(cwd, caminhoTeste), programa(4));
+
+    function chamar(...args: string[]) {
+      const r = spawnSync(process.execPath, [cli, ...args, "--json"], {
+        cwd, encoding: "utf8", windowsHide: true, timeout: 150_000,
+      });
+      assert.ifError(r.error);
+      return JSON.parse(r.stdout);
+    }
+    const cliente = tecnologia === "rust" ? "harness" : "codex";
+    const sessao = cliente + ":automatico";
+    const inicio = await avaliarEventoAgente({ cliente, cwd, sessao: "automatico", fase: "inicio" });
+    assert.equal(inicio.ativo, true);
+    assert.equal(inicio.permitido, true, inicio.motivo);
+    assert.match(inicio.motivo, /Declare a tecnologia com --alvo/u);
+    assert.doesNotMatch(inicio.motivo, /agentes-on/u);
+    const docs = chamar("docs-impacto", "--intencao", "Verify the application report", "--arquivo", contrato, "--arquivo", alvo);
+    assert.equal(docs.ok, true, JSON.stringify(docs.payload));
+    const documentacao = chamar(...docs.payload.proximasChamadas.finalizar.slice(0, -1));
+    assert.equal(documentacao.ok, true, JSON.stringify(documentacao.payload));
+    const vincular = ["guard", "vincular", "--sessao", sessao, "--mudanca-id", docs.payload.mudancaId];
+    const semAlvo = chamar(...vincular);
+    assert.equal(semAlvo.ok, false, JSON.stringify(semAlvo.payload));
+    assert.match(semAlvo.payload.mensagem, /Declare a tecnologia/u);
+    const bloqueada = await avaliarEventoAgente({ cliente, cwd, sessao: "automatico", fase: "editar", arquivos: [alvo] });
+    assert.equal(bloqueada.permitido, false, bloqueada.motivo);
+    const preparado = chamar(...vincular, "--alvo=" + tecnologia);
+    assert.equal(preparado.ok, true, JSON.stringify(preparado.payload));
+    assert.deepEqual(preparado.payload.alvos, [tecnologia]);
+    assert.ok((await readdir(path.join(cwd, preparado.payload.compilacoes[0].saida))).length > 0);
+    await assert.rejects(readFile(path.join(cwd, ".sema/agentes.json")), { code: "ENOENT" });
+
+    const editar = await avaliarEventoAgente({ cliente, cwd, sessao: "automatico", fase: "editar", arquivos: [alvo] });
+    assert.equal(editar.permitido, true, editar.motivo);
+    await writeFile(path.join(cwd, alvo), origem + "// test the updated report\n");
+    const parar = () => avaliarEventoAgente({ cliente, cwd, sessao: "automatico", fase: "finalizar" });
+    const fechar = () => chamar("guard", "fechar", "--sessao", sessao);
+    if (tecnologia === "python") {
+      await writeFile(path.join(cwd, caminhoTeste), "import sema_fixture_missing_module\n");
+      const coleta = fechar();
+      assert.equal(coleta.ok, false);
+      assert.match(coleta.payload.mensagem, /ModuleNotFoundError:.*sema_fixture_missing_module/u);
+      await writeFile(path.join(cwd, caminhoTeste), programa(4));
+    }
+    const falha = cliente === "harness" ? (await parar()).motivo : fechar().payload.mensagem;
+    assert.match(falha, /Mudança pendente/u);
+    assert.match(falha, new RegExp(teste, "u"));
+    assert.ok(falha.includes("sema guard fechar --sessao " + sessao + " --json"));
+    const registro = path.join(cwd, ".sema/agentes", createHash("sha256").update(sessao).digest("hex") + ".json");
+    assert.equal(JSON.parse(await readFile(registro, "utf8")).fechamento, undefined);
+
+    await writeFile(path.join(cwd, caminhoTeste), programa(5));
+    if (cliente === "harness") {
+      const fechado = await parar();
+      assert.equal(fechado.permitido, true, fechado.motivo);
+    } else {
+      const fechado = fechar();
+      assert.equal(fechado.ok, true, JSON.stringify(fechado.payload));
+      assert.match(fechado.payload.testes[0], /^(?:python|py) -m pytest tests$/u);
+    }
+    assert.match(JSON.parse(await readFile(registro, "utf8")).fechamento, /^[a-f0-9]{64}$/u);
+  });
+}
+
+test("OpenCode admits scoped tools and Guard runs the Node build and test without registration", async (t) => {
+  const npm = spawnSync("npm", ["--version"], { shell: process.platform === "win32", windowsHide: true, timeout: 5_000 });
+  if (npm.status !== 0) {
+    t.skip("npm indisponível");
+    return;
+  }
+
+  const tmp = path.resolve(".tmp");
+  await mkdir(tmp, { recursive: true });
+  const cwd = await mkdtemp(path.join(tmp, "agent-node-"));
+  t.after(() => rm(cwd, { recursive: true, force: true, maxRetries: 5 }));
+  await mkdir(path.join(cwd, "contratos"));
+  await writeFile(path.join(cwd, "AGENTS.md"), orientacaoAgente);
+  await writeFile(path.join(cwd, "README.md"), "# Reports\nThe calculation returns a report value used by the test suite.\nRun the tests to verify the application before closing a change.\n");
+  await writeFile(path.join(cwd, "sema.config.json"), JSON.stringify({
+    origens: ["contratos"], diretoriosCodigo: ["."], alvos: ["javascript", "python"], framework: "base",
+  }));
+  await writeFile(path.join(cwd, contrato), contratoCalculo);
+  await writeFile(path.join(cwd, alvo), origem);
+  const manifesto = path.join(cwd, "package.json");
+  const pacote = { type: "commonjs", scripts: { build: "node build.cjs", test: "node --test report.test.cjs" } };
+  await writeFile(manifesto, JSON.stringify(pacote));
+  const build = path.join(cwd, "build.cjs");
+  await writeFile(build, "console.error('app.js(1,1): error TS1000: broken report build'); process.exitCode = 1;");
+  await writeFile(path.join(cwd, "report.test.cjs"), [
+    "const assert = require('node:assert/strict');",
+    "const fs = require('node:fs');",
+    "const { test } = require('node:test');",
+    "test('build precedes the report test', () => {",
+    "  assert.equal(fs.readFileSync('build-ok', 'utf8'), 'ok');",
+    "  fs.writeFileSync('test-ran', 'ok');",
+    "});",
+  ].join("\n"));
+
+  function chamar(...args: string[]) {
+    const r = spawnSync(process.execPath, [cli, ...args, "--json"], {
+      cwd, encoding: "utf8", windowsHide: true, timeout: 150_000,
+    });
+    assert.ifError(r.error);
+    return JSON.parse(r.stdout);
+  }
+  function aprovado(...args: string[]) {
+    const retorno = chamar(...args);
+    assert.equal(retorno.ok, true, JSON.stringify(retorno.payload));
+    return retorno.payload;
+  }
+  const docs = aprovado("docs-impacto", "--intencao", "Verify the application report", "--arquivo", contrato, "--arquivo", alvo);
+  aprovado(...docs.proximasChamadas.finalizar.slice(0, -1));
+  const hooks = await OpenCodeSema({ directory: cwd });
+  const executar = (tool: string, args: object) => hooks["tool.execute.before"]({ tool, sessionID: "node" }, { args });
+  await assert.rejects(() => executar("edit", { filePath: alvo }), /vincule a mudança/u);
+  await assert.rejects(() => executar("bash", { command: "npm test" }), /bloqueou shell/u);
+  aprovado("guard", "vincular", "--sessao", "opencode:node", "--mudanca-id", docs.mudancaId);
+  await executar("edit", { filePath: alvo });
+  await writeFile(path.join(cwd, alvo), origem + "// test the updated report\n");
+
+  const orientacao = { system: [] as string[] };
+  await hooks["experimental.chat.system.transform"]({ sessionID: "node" }, orientacao);
+  assert.match(orientacao.system.join("\n"), /npm run build e npm test/u);
+  assert.doesNotMatch(orientacao.system.join("\n"), /agentes-on/u);
+  const sessao = "opencode:node";
+  const comando = "sema guard fechar --sessao " + sessao + " --json";
+  await executar("bash", { command: comando });
+  const falha = chamar("guard", "fechar", "--sessao", sessao);
+  assert.equal(falha.ok, false);
+  assert.ok(falha.payload.mensagem.includes(comando));
+  assert.match(falha.payload.mensagem, /npm run build falhou[\s\S]*broken report build/u);
+  await assert.rejects(readFile(path.join(cwd, "test-ran")), { code: "ENOENT" });
+  await assert.rejects(readFile(path.join(cwd, ".sema/agentes.json")), { code: "ENOENT" });
+
+  await writeFile(build, "require('node:fs').writeFileSync('build-ok', 'ok');");
+  assert.deepEqual(aprovado("guard", "fechar", "--sessao", sessao).testes, ["npm run build", "npm test"]);
+  assert.equal(await readFile(path.join(cwd, "test-ran"), "utf8"), "ok");
+  await writeFile(manifesto, JSON.stringify({ ...pacote, version: "1.0.1" }));
+  const alterado = await avaliarEventoAgente({ cliente: "opencode", cwd, sessao: "node", fase: "finalizar" });
+  assert.equal(alterado.permitido, false, alterado.motivo);
+  assert.ok(alterado.motivo.includes(comando));
+
+  aprovado("guard", "vincular", "--sessao", "codex:node", "--mudanca-id", docs.mudancaId, "--alvo", "javascript");
+  assert.deepEqual(await executarHookCodex({
+    hook_event_name: "PreToolUse", cwd, session_id: "node",
+    tool_name: "apply_patch", tool_input: { command: "*** Begin Patch\n*** Update File: app.js\n@@\n+// Node\n*** End Patch" },
+  }), {});
+  const stop = () => executarHookCodex({ hook_event_name: "Stop", cwd, session_id: "node" });
+  const pendente = JSON.stringify(await stop());
+  assert.match(pendente, /guard fechar --sessao codex:node --json/u);
+  assert.doesNotMatch(pendente, /agentes-on/u);
+  const repetido = await executarHookCodex({
+    hook_event_name: "Stop", cwd, session_id: "node", stop_hook_active: true,
+  });
+  assert.equal("decision" in repetido, false);
+  assert.match(JSON.stringify(repetido), /A mudança continua pendente/u);
+  const registroCodex = path.join(cwd, ".sema/agentes", createHash("sha256").update("codex:node").digest("hex") + ".json");
+  assert.equal(JSON.parse(await readFile(registroCodex, "utf8")).fechamento, undefined);
+  aprovado("guard", "fechar", "--sessao", "codex:node");
+  assert.deepEqual(await stop(), {});
+});
+
+test("mixed targets require coverage and Codex operator grants are exact and single-use", async (t) => {
+  const python = spawnSync("python", ["-m", "pytest", "--version"], { windowsHide: true, timeout: 10_000 });
+  if (python.status !== 0) {
+    t.skip("Python com pytest indisponível");
+    return;
+  }
+  const tmp = path.resolve(".tmp");
+  await mkdir(tmp, { recursive: true });
+  const cwd = await mkdtemp(path.join(tmp, "agent-concessoes-"));
+  t.after(() => rm(cwd, { recursive: true, force: true, maxRetries: 5 }));
+  for (const pasta of ["contratos", "tests", "work"]) await mkdir(path.join(cwd, pasta));
+  await writeFile(path.join(cwd, "AGENTS.md"), orientacaoAgente);
+  await writeFile(path.join(cwd, "README.md"), "# Reports\nThe calculation returns a report value used by the test suite.\nRun the tests to verify the application before closing a change.\n");
+  await writeFile(path.join(cwd, "sema.config.json"), JSON.stringify({
+    origens: ["contratos"], diretoriosCodigo: ["."], alvos: ["python", "javascript"], framework: "base",
+  }));
+  const fonte = path.join(cwd, contrato);
+  const contratoCom = (vinculos: string) => contratoCalculo.replace("  task somar {", "  vinculos { " + vinculos + " }\n  task somar {");
+  await writeFile(fonte, contratoCalculo);
+  await writeFile(path.join(cwd, alvo), origem);
+  await writeFile(path.join(cwd, "tests/test_report.py"), "def test_report():\n    assert True\n");
+  await writeFile(path.join(cwd, "tests/goals.test.cjs"), "require('node:test').test('goals', () => {});\n");
+  await writeFile(path.join(cwd, "tests/yoy.test.cjs"), "require('node:test').test('yoy', () => require('node:fs').writeFileSync('yoy-ran', 'ok'));\n");
+  const script = path.join(cwd, "work/release.py");
+  const dependencia = path.join(cwd, "work/dependencia.txt");
+  const resumoAudit = {
+    baseline_files: 2, package: ["work/report.py"], new_file: "work/report.py",
+    dependencies_checked: 1, preserved_installed: ["work/keep.py"],
+    installer_for_full_install: "ops/install_dashboard.sh",
+  };
+  await writeFile(script, [
+    "import sys",
+    "from pathlib import Path",
+    "if Path('falhar-release').exists():",
+    "    raise LookupError('mensagem interna de teste')",
+    "Path('fase-executada').write_text(sys.argv[1], encoding='utf-8')",
+    "if sys.argv[1] == 'audit':",
+    "    print(" + JSON.stringify(JSON.stringify({ ...resumoAudit, env: "valor interno de teste" })) + ")",
+    "",
+  ].join("\n"));
+  await writeFile(dependencia, "revisao inicial\n");
+
+  function chamar(...args: string[]) {
+    const r = spawnSync(process.execPath, [cli, ...args, "--json"], {
+      cwd, encoding: "utf8", windowsHide: true, timeout: 150_000,
+    });
+    assert.ifError(r.error);
+    return JSON.parse(r.stdout);
+  }
+  function aprovado(...args: string[]) {
+    const r = chamar(...args);
+    assert.equal(r.ok, true, JSON.stringify(r.payload));
+    return r.payload;
+  }
+  const sessao = "codex:concessoes";
+  const docs = aprovado("docs-impacto", "--intencao", "Verify report runner coverage and one-time local fixture",
+    "--arquivo", contrato, "--arquivo", alvo);
+  const declararLeituras = () => aprovado(...docs.proximasChamadas.finalizar.slice(0, -1));
+  const vincular = (...mais: string[]) => aprovado("guard", "vincular", "--sessao", sessao,
+    "--mudanca-id", docs.mudancaId, "--alvo", "python", "--alvo", "javascript", ...mais);
+  const fechar = () => chamar("guard", "fechar", "--sessao", sessao);
+  const estado = (r: ReturnType<typeof chamar>, linguagem: string) =>
+    r.payload.cobertura.find((item: { alvo: string }) => item.alvo === linguagem)?.estado;
+  const hook = (tool_name: string, tool_input: object) => executarHookCodex({
+    hook_event_name: "PreToolUse", cwd, session_id: "concessoes", tool_name, tool_input,
+  });
+  const cua = (code: string, title?: string) => hook("mcp__cua_repl__js", title === undefined ? { code } : { code, title });
+  const negada = async (prova: Promise<object>) => assert.match(JSON.stringify(await prova), /"permissionDecision":"deny"/u);
+
+  await negada(cua("await cua.rewriteDocumentation()"));
+  declararLeituras();
+  vincular();
+  const parcial = fechar();
+  assert.equal(parcial.ok, false, JSON.stringify(parcial.payload));
+  assert.equal(estado(parcial, "python"), "testado", JSON.stringify(parcial.payload));
+  assert.equal(estado(parcial, "javascript"), "sem_runner");
+  assert.ok(parcial.payload.testes.some((nome: string) => nome.includes("pytest")));
+  const registro = path.join(cwd, ".sema/agentes", createHash("sha256").update(sessao).digest("hex") + ".json");
+  const reciboParcial = JSON.parse(await readFile(registro, "utf8"));
+  assert.equal(reciboParcial.fechamento, undefined);
+  assert.deepEqual(reciboParcial.cobertura, parcial.payload.cobertura);
+
+  await writeFile(fonte, contratoCom('arquivo: "tests/goals.test.cjs"'));
+  declararLeituras();
+  assert.deepEqual(vincular().testesNode, ["tests/goals.test.cjs"]);
+  const goals = path.join(cwd, "tests/goals.test.cjs");
+  await writeFile(goals, "require('node:test').test('goals regression', () => { throw new Error('fixture failure'); });\n");
+  const falhaNode = fechar();
+  assert.equal(falhaNode.ok, false, JSON.stringify(falhaNode.payload));
+  assert.equal(estado(falhaNode, "javascript"), "falhou");
+  assert.equal(estado(falhaNode, "python"), "nao_executado");
+  assert.match(falhaNode.payload.mensagem, /not ok 1 - goals regression/u);
+  assert.ok(falhaNode.payload.mensagem.includes("sema guard fechar --sessao " + sessao + " --json"));
+  assert.equal(JSON.parse(await readFile(registro, "utf8")).fechamento, undefined);
+  await writeFile(goals, "require('node:test').test('goals', () => {});\n");
+  const porContrato = fechar();
+  assert.equal(porContrato.ok, true, JSON.stringify(porContrato.payload));
+  assert.equal(estado(porContrato, "javascript"), "testado");
+  assert.ok(porContrato.payload.testes.includes("node --test"));
+  await assert.rejects(readFile(path.join(cwd, "yoy-ran")), { code: "ENOENT" });
+  assert.deepEqual(vincular("--teste-node", "tests/yoy.test.cjs").testesNode, ["tests/goals.test.cjs", "tests/yoy.test.cjs"]);
+  const completo = fechar();
+  assert.equal(completo.ok, true, JSON.stringify(completo.payload));
+  assert.equal(estado(completo, "python"), "testado");
+  assert.equal(estado(completo, "javascript"), "testado");
+  assert.equal(await readFile(path.join(cwd, "yoy-ran"), "utf8"), "ok");
+
+  await negada(cua("await cua.getState()"));
+  await negada(cua("await cua.rewriteDocumentation(); await cua.getState()"));
+  await writeFile(path.join(cwd, "primeira-cua.json"), JSON.stringify({ code: "await cua.getState()" }));
+  aprovado("guard", "aprovar-navegador", "--sessao", sessao, "--mudanca-id", docs.mudancaId,
+    "--artefato-arquivo", "primeira-cua.json");
+  assert.deepEqual(await cua("await cua.getState()"), {});
+  await negada(cua("await cua.getState()"));
+  assert.deepEqual(await cua("await cua.rewriteDocumentation()"), {});
+  await negada(cua("await cua.getState()"));
+  const consulta = "await tab.playwright.domSnapshot()";
+  await negada(cua(consulta, "Checking report"));
+  await writeFile(path.join(cwd, "chamada.json"), JSON.stringify({ code: consulta, title: "Checking report" }));
+  const aprovar = "sema guard aprovar-navegador --sessao " + sessao + " --mudanca-id " + docs.mudancaId
+    + " --artefato-arquivo chamada.json --json";
+  await negada(hook("exec_command", { command: aprovar }));
+  aprovado("guard", "aprovar-navegador", "--sessao", sessao, "--mudanca-id", docs.mudancaId,
+    "--artefato-arquivo", "chamada.json");
+  await negada(cua(consulta, "Different title"));
+  const concorrentes = await Promise.all([cua(consulta, "Checking report"), cua(consulta, "Checking report")]);
+  assert.equal(concorrentes.filter((r) => Object.keys(r).length === 0).length, 1);
+  await negada(cua(consulta, "Checking report"));
+
+  const argumentosAprovacao = (fase: string, sessaoDaConcessao = sessao) => ["guard", "aprovar-release", "--sessao", sessaoDaConcessao,
+    "--mudanca-id", docs.mudancaId, "--arquivo", "work/release.py", "--fase", fase, "--dependencia", "work/dependencia.txt"];
+  await negada(hook("exec_command", { command: "sema " + argumentosAprovacao("audit").join(" ") + " --json" }));
+  assert.match(chamar(...argumentosAprovacao("audit", "codex:sem-vinculo")).payload.mensagem, /Vincule a mudança/u);
+  const { concessao: audit } = aprovado(...argumentosAprovacao("audit"));
+  const executar = (id: string) => ["guard", "executar-release", "--sessao", sessao, "--concessao", id];
+  const arquivoConcessao = (id: string) => path.join(cwd, ".sema/agentes/concessoes", id + ".json");
+  const reciboAudit = JSON.parse(await readFile(arquivoConcessao(audit), "utf8"));
+  assert.ok(path.isAbsolute(reciboAudit.acao.python));
+  assert.equal(reciboAudit.acao.pythonHash, createHash("sha256").update(await readFile(reciboAudit.acao.python)).digest("hex"));
+  assert.equal(chamar(...executar(audit), "--fase", "publish").ok, false);
+  assert.deepEqual(await hook("exec_command", { command: "sema " + executar(audit).join(" ") + " --json" }), {});
+  const relatorioAudit = aprovado(...executar(audit));
+  assert.equal(relatorioAudit.fase, "audit");
+  assert.equal(relatorioAudit.concessao, audit);
+  assert.deepEqual(relatorioAudit.auditoria, resumoAudit);
+  assert.equal(await readFile(path.join(cwd, "fase-executada"), "utf8"), "audit");
+  assert.match(chamar(...executar(audit)).payload.mensagem, /já consumida/u);
+
+  const { concessao: interpretadorAlterado } = aprovado(...argumentosAprovacao("verify"));
+  const reciboVerify = JSON.parse(await readFile(arquivoConcessao(interpretadorAlterado), "utf8"));
+  reciboVerify.acao.pythonHash = "0".repeat(64);
+  await writeFile(arquivoConcessao(interpretadorAlterado), JSON.stringify(reciboVerify));
+  assert.match(chamar(...executar(interpretadorAlterado)).payload.mensagem, /executável Python aprovado mudou/u);
+  assert.equal(await readFile(path.join(cwd, "fase-executada"), "utf8"), "audit");
+
+  const { concessao: verify } = aprovado(...argumentosAprovacao("verify"));
+  await writeFile(dependencia, "revisao modificada\n");
+  assert.match(chamar(...executar(verify)).payload.mensagem, /dependência mudou/u);
+  const { concessao: novoVerify } = aprovado(...argumentosAprovacao("verify"));
+  assert.equal(aprovado(...executar(novoVerify)).fase, "verify");
+  await writeFile(path.join(cwd, "falhar-release"), "");
+  const { concessao: falhaVerify } = aprovado(...argumentosAprovacao("verify"));
+  const falhaRelease = chamar(...executar(falhaVerify));
+  assert.equal(falhaRelease.ok, false);
+  assert.match(falhaRelease.payload.mensagem, /código 1, LookupError/u);
+  assert.doesNotMatch(JSON.stringify(falhaRelease.payload), /mensagem interna de teste/u);
+  assert.match(chamar(...executar(falhaVerify)).payload.mensagem, /já consumida/u);
+  const { concessao: publish } = aprovado(...argumentosAprovacao("publish"));
+  await writeFile(script, (await readFile(script, "utf8")) + "# arquivo alterado\n");
+  assert.match(chamar(...executar(publish)).payload.mensagem, /script ou uma dependência mudou/u);
+  assert.equal(await readFile(path.join(cwd, "fase-executada"), "utf8"), "verify");
 });
