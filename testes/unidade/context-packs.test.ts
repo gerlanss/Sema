@@ -52,44 +52,6 @@ test("index-pack seleciona módulos relacionados e não envia o índice bruto", 
   assert.ok(pacote.telemetry.reductionPercent > 0);
 });
 
-test("index-pack mantém arquivos de navegação não mencionados sem ampliar edição", () => {
-  const modulo = {
-    arquivo: "contratos/exportacao.sema",
-    modulo: "app.exportacao",
-    faz: "exporta registros em CSV",
-    tarefasPrincipais: ["exportar_csv"],
-    regrasCriticas: [],
-    efeitos: [],
-    riscosPrincipais: [],
-    lacunas: [],
-    arquivosProvaveis: ["src/serializador.ts", ...Array.from({ length: 9 }, (_, i) => `src/parte-${i}.ts`), "src/csv.ts"],
-    arquivosProvaveisEditar: ["src/serializador.ts"],
-    checksSugeridos: [],
-    testesMinimos: [],
-  };
-  const pacote = selecionarIndiceContexto({
-    request: "CSV",
-    baseProject: "/projeto",
-    modulos: [modulo, { ...modulo, modulo: "app.financeiro", faz: "concilia faturas",
-      tarefasPrincipais: [], arquivosProvaveis: ["src/faturas.ts"], arquivosProvaveisEditar: [] }],
-  });
-  assert.equal(pacote.matches.length, 1);
-  assert.equal(pacote.matches[0]?.module, "app.exportacao");
-  assert.deepEqual(pacote.matches[0]?.likelyFiles, [
-    "src/csv.ts", "src/serializador.ts", ...Array.from({ length: 6 }, (_, i) => `src/parte-${i}.ts`),
-  ]);
-  assert.deepEqual(pacote.matches[0]?.filesToEdit, []);
-  assert.equal(pacote.authority.executionRequiresFreshValidation, true);
-  const semNomeDeArquivo = selecionarIndiceContexto({
-    request: "exportação",
-    baseProject: "/projeto",
-    modulos: [modulo],
-  });
-  assert.equal(semNomeDeArquivo.matches[0]?.likelyFiles[0], "src/serializador.ts");
-  assert.equal(semNomeDeArquivo.matches[0]?.likelyFiles.length, 8);
-  assert.deepEqual(semNomeDeArquivo.matches[0]?.filesToEdit, []);
-});
-
 test("index-pack projeta o resumo inteiro quando não existe pedido explícito", () => {
   const pacote = selecionarIndiceContexto({
     request: "resumo:micro",

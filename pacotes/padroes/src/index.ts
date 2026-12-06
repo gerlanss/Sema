@@ -1,5 +1,4 @@
 export * from "./design.js";
-export * from "./expectativas-js.js";
 export const ALVOS_GERACAO = [
   "typescript", "python", "dart", "lua", "javascript", "html", "css", "php", "dotnet", "cpp", "rust",
 ] as const;

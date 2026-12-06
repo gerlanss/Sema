@@ -6,7 +6,6 @@ import type { ExpressaoSemantica, IrBlocoDeclarativo, IrCampo, IrModulo, IrTask 
 import {
   descreverEstruturaModulo,
   extrairTiposNomeados,
-  interpretarLiteralTesteJs,
   mapearTipoParaTypeScript,
   normalizarNomeModulo,
   normalizarNomeParaSimbolo,
@@ -133,6 +132,167 @@ export function valorPadraoTypeScript(tipo: string, nomeCampo: string): string {
   }
 }
 
+export function removerAspasExternas(valor: string): string {
+  const texto = valor.trim();
+  if (
+    (texto.startsWith("\"") && texto.endsWith("\""))
+    || (texto.startsWith("'") && texto.endsWith("'"))
+  ) {
+    return texto.slice(1, -1);
+  }
+  return texto;
+}
+
+export function dividirLiteralNoNivelRaiz(valor: string, separador: "," | ":"): string[] {
+  const partes: string[] = [];
+  let atual = "";
+  let profundidadeAngular = 0;
+  let profundidadeLista = 0;
+  let profundidadeMapa = 0;
+  let aspas: "\"" | "'" | null = null;
+
+  for (let indice = 0; indice < valor.length; indice += 1) {
+    const caractere = valor[indice]!;
+    const anterior = indice > 0 ? valor[indice - 1] : "";
+
+    if (aspas) {
+      atual += caractere;
+      if (caractere === aspas && anterior !== "\\") {
+        aspas = null;
+      }
+      continue;
+    }
+
+    if (caractere === "\"" || caractere === "'") {
+      aspas = caractere;
+      atual += caractere;
+      continue;
+    }
+    if (caractere === "<") {
+      profundidadeAngular += 1;
+      atual += caractere;
+      continue;
+    }
+    if (caractere === ">") {
+      profundidadeAngular = Math.max(0, profundidadeAngular - 1);
+      atual += caractere;
+      continue;
+    }
+    if (caractere === "[") {
+      profundidadeLista += 1;
+      atual += caractere;
+      continue;
+    }
+    if (caractere === "]") {
+      profundidadeLista = Math.max(0, profundidadeLista - 1);
+      atual += caractere;
+      continue;
+    }
+    if (caractere === "{") {
+      profundidadeMapa += 1;
+      atual += caractere;
+      continue;
+    }
+    if (caractere === "}") {
+      profundidadeMapa = Math.max(0, profundidadeMapa - 1);
+      atual += caractere;
+      continue;
+    }
+
+    if (
+      caractere === separador
+      && profundidadeAngular === 0
+      && profundidadeLista === 0
+      && profundidadeMapa === 0
+    ) {
+      if (atual.trim()) {
+        partes.push(atual.trim());
+      }
+      atual = "";
+      continue;
+    }
+
+    atual += caractere;
+  }
+
+  if (atual.trim()) {
+    partes.push(atual.trim());
+  }
+
+  return partes;
+}
+
+export function resolverTipoItemTeste(tipoDeclarado?: string): string | undefined {
+  const tipo = (tipoDeclarado ?? "").trim();
+  if (!tipo) {
+    return undefined;
+  }
+  if (tipo.endsWith("[]")) {
+    return tipo.slice(0, -2).trim();
+  }
+  const lista = tipo.match(/^Lista<(.+)>$/);
+  if (lista?.[1]) {
+    return lista[1].trim();
+  }
+  return undefined;
+}
+
+export function formatarLiteralTesteTypeScript(valor: string, tipoDeclarado?: string): unknown {
+  const bruto = valor.trim();
+  if (bruto.startsWith("[") && bruto.endsWith("]")) {
+    const interior = bruto.slice(1, -1).trim();
+    const tipoItem = resolverTipoItemTeste(tipoDeclarado);
+    if (!interior) {
+      return [];
+    }
+    return dividirLiteralNoNivelRaiz(interior, ",").map((item) => formatarLiteralTesteTypeScript(item, tipoItem));
+  }
+  if (bruto.startsWith("{") && bruto.endsWith("}")) {
+    const interior = bruto.slice(1, -1).trim();
+    if (!interior) {
+      return {};
+    }
+    const literal: Record<string, unknown> = {};
+    for (const par of dividirLiteralNoNivelRaiz(interior, ",")) {
+      const [chaveBruta, ...valorBruto] = dividirLiteralNoNivelRaiz(par, ":");
+      if (!chaveBruta || valorBruto.length === 0) {
+        continue;
+      }
+      literal[removerAspasExternas(chaveBruta)] = formatarLiteralTesteTypeScript(valorBruto.join(":"));
+    }
+    return literal;
+  }
+
+  const texto = removerAspasExternas(bruto);
+  if (["Texto", "Id", "Email", "Url"].includes(tipoDeclarado ?? "")) {
+    return texto;
+  }
+  if (["Numero", "Inteiro", "Decimal"].includes(tipoDeclarado ?? "") && /^-?\d+(?:\.\d+)?$/.test(texto)) {
+    return Number(texto);
+  }
+  if ((tipoDeclarado ?? "") === "Booleano") {
+    if (texto === "verdadeiro") {
+      return true;
+    }
+    if (texto === "falso") {
+      return false;
+    }
+  }
+  if (/^-?\d+(?:\.\d+)?$/.test(texto)) {
+    return Number(texto);
+  }
+  if (texto === "verdadeiro") {
+    return true;
+  }
+  if (texto === "falso") {
+    return false;
+  }
+  if (texto === "nulo") {
+    return null;
+  }
+  return texto;
+}
+
 export function converterBlocoTesteParaValorTypeScript(
   bloco: IrBlocoDeclarativo,
   tiposDeclarados?: Map<string, string>,
@@ -140,7 +300,7 @@ export function converterBlocoTesteParaValorTypeScript(
   const literal: Record<string, unknown> = {};
 
   for (const campo of bloco.campos) {
-    literal[campo.nome] = interpretarLiteralTesteJs(campo.tipo, tiposDeclarados?.get(campo.nome));
+    literal[campo.nome] = formatarLiteralTesteTypeScript(campo.tipo, tiposDeclarados?.get(campo.nome));
   }
 
   for (const subbloco of bloco.blocos) {

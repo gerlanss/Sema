@@ -5,10 +5,6 @@ module sema.produto.geradores_codigo_governado {
 
   vinculos {
     arquivo: "pacotes/gerador-typescript/src/index.ts"
-    arquivo: "pacotes/gerador-typescript/src/index.part01.ts"
-    arquivo: "pacotes/gerador-typescript/src/index.part02.ts"
-    arquivo: "pacotes/padroes/src/expectativas-js.ts"
-    arquivo: "testes/integracao/geradores-expectativas-js.test.ts"
     arquivo: "pacotes/gerador-javascript/src/index.ts"
     arquivo: "pacotes/gerador-python/src/index.ts"
     arquivo: "pacotes/gerador-dart/src/index.ts"
@@ -22,9 +18,6 @@ module sema.produto.geradores_codigo_governado {
     arquivo: "pacotes/cli/src/index.ts"
     arquivo: "docs/ai-integration.md"
     arquivo: "testes/integracao/geradores.parte01.ts"
-    arquivo: "testes/integracao/geradores.parte02.ts"
-    arquivo: "testes/integracao/geradores.parte03.ts"
-    arquivo: "testes/integracao/geradores.parte04.ts"
   }
 
   task emitir_cabecalho_codigo_governado {
@@ -96,7 +89,6 @@ module sema.produto.geradores_codigo_governado {
       teste_lua_gerado_induzir_a_propria_falha_por_contexto_erro_esperado
       teste_lua_descartar_outputs_de_falha_estruturada
       operador_da_DSL_emitido_com_sintaxe_invalida_no_lua
-      substituir_campos_expect_em_javascript_ou_typescript_por_cheque_de_presenca
     }
     impl {
       ts: gerador_typescript.src.index.gerarTypeScript
