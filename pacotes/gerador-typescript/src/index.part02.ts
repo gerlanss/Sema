@@ -7,6 +7,8 @@ import {
   descreverEstruturaModulo,
   extrairTiposNomeados,
   mapearTipoParaTypeScript,
+  gerarAssertivasExpectativasJs,
+  gerarLeitorExpectativaJs,
   normalizarNomeModulo,
   normalizarNomeParaSimbolo,
   type ArquivoGerado,
@@ -173,9 +175,14 @@ export function gerarTestes(modulo: IrModulo): string {
     `import { ${[...modulo.tasks.map((task) => `executar_${normalizarNomeParaSimbolo(task.nome)}`), ...classesErro].join(", ")} } from "./${normalizarNomeModulo(modulo.nome).replace(/\./g, "_")}.ts";`,
   ];
 
+  const tiposCampos = new Map([
+    ...modulo.types.map((item) => [item.nome, new Map(item.definicao.campos.map((campo) => [campo.nome, campo.tipo]))] as const),
+    ...modulo.entities.map((item) => [item.nome, new Map(item.campos.map((campo) => [campo.nome, campo.tipo]))] as const),
+  ]);
   for (const task of modulo.tasks) {
     const nomeFuncao = `executar_${normalizarNomeParaSimbolo(task.nome)}`;
     const tiposEntrada = new Map(task.input.map((campo) => [campo.nome, campo.tipo]));
+    const tiposSaida = new Map(task.output.map((campo) => [campo.nome, campo.tipo]));
     for (const caso of task.tests) {
       const entrada = converterBlocoTesteParaValorTypeScript(caso.given, tiposEntrada);
       const tipoErro = caso.error?.campos.find((campo) => campo.nome === "tipo")?.tipo ?? caso.error?.campos[0]?.tipo;
@@ -197,16 +204,20 @@ test("${task.nome} :: ${caso.nome}", async () => {
 `);
         continue;
       }
+      const expectativas = gerarAssertivasExpectativasJs(caso.expect, tiposSaida, tiposCampos);
       linhas.push(`
 test("${task.nome} :: ${caso.nome}", async () => {
   const entrada = ${JSON.stringify(entrada, null, 2)};
   const resultado = await ${nomeFuncao}(entrada as any);
-  assert.ok(resultado !== undefined);
+${expectativas.join("\n")}
 });
 `);
     }
   }
 
+  if (linhas.some((linha) => linha.includes("semaLerExpectativa(resultado,"))) {
+    linhas.splice(3, 0, gerarLeitorExpectativaJs(true));
+  }
   return linhas.join("\n");
 }
 
