@@ -1,6 +1,6 @@
 module sema.produto.cli_sync_prisma {
   docs {
-    resumo: "Sync bidirecional Sema ↔ Prisma para eliminar 3 fontes de verdade. Gera schema.prisma a partir de contratos e importa schemas existentes."
+    resumo: "Sync bidirecional Sema ↔ Prisma para eliminar 3 fontes de verdade. Gera schema.prisma a partir de contratos e importa schemas existentes. Exemplos de datasource_provider: postgresql, mysql e sqlite."
     versao: "1.0.0"
     status: "MODELADA"
   }
@@ -68,7 +68,7 @@ module sema.produto.cli_sync_prisma {
       pasta_contratos: Texto required
       saida_schema: Texto required
       incluir_relations: Booleano optional
-      datasource_provider: Texto optional // postgresql, mysql, sqlite
+      datasource_provider: Texto optional
       datasource_url: Texto optional
     }
     output {

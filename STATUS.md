@@ -10,7 +10,7 @@ the first proving ground, not the product boundary.
 - Version: `4.4.3`
 - Package: `@semacode/cli`
 - Last updated: 2026-12-06
-- Reference commit: `afcb86b`
+- Reference commit: `d521b3a`
 - Support: `suporte@otimitare.com`
 - Public boundary: local CLI, absolute managed launcher, bundled global skill,
   optional repo marketplace,
@@ -32,6 +32,10 @@ Every public publication must pass:
 - `npm run release:verificar-drift`
 
 ## Maintenance Focus
+
+- Compile repository contracts to TypeScript in `project:check`. Run behavior
+  checks against executable fixtures across the configured targets and check
+  structured expectations in JavaScript and TypeScript.
 
 - Ship Rust as a native generation target with Cargo verification. Install
   hooks for detected Codex, Claude Code, OpenCode, and DeepSeek Harness clients.

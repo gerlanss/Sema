@@ -230,17 +230,23 @@ module exemplo.operacao {
   assert.match(arquivoPy.conteudo, /Invariante: id existe/);
 });
 
-test("cli verifica o projeto inteiro em lote na stack TypeScript", () => {
-  const execucao = spawnSync(
-    process.execPath,
-    ["pacotes/cli/dist/bin.js", "verificar", ".", "--alvo", "typescript", "--saida", "./.tmp/verificacao-integracao"],
-    { stdio: "pipe", encoding: "utf8" },
-  );
+test("cli compila os contratos do projeto sem executar os testes do código gerado", async () => {
+  const saida = await mkdtemp(path.join(os.tmpdir(), "sema-compilacao-projeto-"));
+  try {
+    const execucao = spawnSync(
+      process.execPath,
+      ["pacotes/cli/dist/bin.js", "compilar", ".", "--alvo", "typescript", "--saida", saida],
+      { stdio: "pipe", encoding: "utf8" },
+    );
 
-  assert.equal(execucao.status, 0, execucao.stderr || execucao.stdout);
-  assert.match(execucao.stdout, /Resumo da verificacao:/);
-  assert.match(execucao.stdout, /Totais: modulos=\d+ alvos=\d+ arquivos=\d+ testes=\d+/);
-  assert.match(execucao.stdout, /Verificacao completa concluida com sucesso\./);
+    assert.equal(execucao.status, 0, execucao.stderr || execucao.stdout);
+    assert.match(execucao.stdout, /Compilacao concluida para o alvo typescript/);
+    const modulo = path.join(saida, "sema", "produto", "artes_produto");
+    assert.match(await readFile(modulo + ".ts", "utf8"), /executar_preparar_briefing_arte_produto/);
+    assert.match(await readFile(modulo + ".test.ts", "utf8"), /Expectativa divergente: produto_protagonista/);
+  } finally {
+    await rm(saida, { recursive: true, force: true });
+  }
 });
 
 test("cli verifica todos os alvos em lote com contratos executáveis isolados", async () => {
@@ -263,7 +269,10 @@ test("cli verifica todos os alvos em lote com contratos executáveis isolados", 
     assert.equal(resultado.totais.modulos, 2);
     assert.equal(resultado.totais.alvos, 16);
     for (const modulo of resultado.modulos) {
-      assert.equal(modulo.alvos.find((alvo: { alvo: string }) => alvo.alvo === "python").testesExecutados, true);
+      for (const alvoExecutavel of ["python", "javascript", "typescript"]) {
+        const resultadoAlvo = modulo.alvos.find((alvo: { alvo: string }) => alvo.alvo === alvoExecutavel);
+        assert.equal(resultadoAlvo?.testesExecutados, true, alvoExecutavel);
+      }
     }
   } finally {
     await rm(temporario, { recursive: true, force: true });

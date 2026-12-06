@@ -103,6 +103,7 @@ module sema.validacao_resposta {
       bloqueia_acao existe
     }
   }
+
   task conferir_entrada_contratos_cli {
     input {
       arquivos: Lista required

@@ -1,6 +1,6 @@
 module sema.produto.cli_dev_mode {
   docs {
-    resumo: "Modo dev/draft com sema dev --watch para paralelizacao contrato+codigo. Permite iteracao rapida com warnings em vez de errors para contratos em estado 'draft'."
+    resumo: "Modo dev/draft com sema dev --watch para paralelizacao contrato+codigo. Permite iteracao rapida com warnings em vez de errors para contratos em estado 'draft'. Exemplos de alvo_codigo: typescript e python."
     versao: "1.0.0"
     status: "MODELADA"
   }
@@ -32,7 +32,7 @@ module sema.produto.cli_dev_mode {
   task iniciar_modo_dev {
     input {
       pasta_contratos: Texto required
-      alvo_codigo: Texto optional // typescript, python, etc
+      alvo_codigo: Texto optional
       modo_inicial: ModoValidacao optional
     }
     output {

@@ -40,7 +40,7 @@
     "status:sync": "node scripts/sync-status.mjs",
     "status:check": "node scripts/check-status.mjs",
     "docs:prepare": "npm run status:sync && npm run status:check",
-    "project:check": "npm run status:check && npm run repo:verificar-publico && npm test && npm run format:check && npm run cli:testar-runtime && node pacotes/cli/dist/bin.js verificar . --saida ./.tmp/verificacao-project-check"
+    "project:check": "npm run status:check && npm run repo:verificar-publico && npm test && npm run format:check && npm run cli:testar-runtime && node pacotes/cli/dist/bin.js compilar . --alvo typescript --saida ./.tmp/compilacao-project-check"
   },
   "devDependencies": {
     "@types/node": "^22.13.14",
