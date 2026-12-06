@@ -70,6 +70,9 @@ module sema.produto.governanca_ia.execucao {
       alterar_confianca_nativa_silenciosamente
       relatar_bloqueio_ativo_sem_prova_do_cliente
       repetir_retomada_de_stop_do_codex_no_mesmo_turno
+      reutilizar_vinculo_de_outra_raiz_para_editar_workspace_protegido
+      liberar_patch_com_arquivos_de_raizes_protegidas_distintas
+      ignorar_destinos_protegidos_editados_no_stop_do_codex
       permitir_consulta_cua_com_codigo_fora_da_forma_literal_sem_concessao
       conceder_operacao_por_ferramenta_controlada_pelo_agente
       reutilizar_concessao_de_navegador_ou_release
@@ -93,6 +96,8 @@ module sema.produto.governanca_ia.execucao {
       cobertura deve_ser limitada_aos_eventos_confirmados
       cobertura deve_ser ativa_em_workspace_governado_com_hook_carregado
       cobertura deve_ser verificar_eventos_pretooluse_e_stop_do_claude_code
+      chamada_permitida deve_ser avaliada_pelo_vinculo_no_workspace_protegido_do_destino quando_codex_editar_entre_workspaces
+      cobertura deve_ser verificar_fechamento_atual_em_cada_workspace_protegido_editado_pela_sessao_codex
       chamada_permitida deve_ser avaliada_apos_confirmar_vinculo_e_consumir_concessao_exata quando_operacao_depender_de_concessao
     }
   }

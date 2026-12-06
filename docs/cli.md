@@ -210,6 +210,13 @@ shell hook accepts supported literal read and governance commands inside an acti
 workspace. After a `Stop` continuation in Codex, a still-pending change is
 reported without starting another continuation in the same turn.
 
+A Codex session based in a governed workspace can edit another governed
+workspace using the same session ID and that destination's own bound change.
+Set the shell tool's working directory to the destination's absolute path for
+scoped Sema commands. Use a separate patch for each workspace. The Codex hook checks that
+each edited workspace has current closure evidence before the session can stop.
+Codex still applies its native permissions to the tool call.
+
 From the workspace root, the operator can grant one exact CUA call in an active
 Codex session using a JSON file with the call's `code`, `title` and `timeout_ms`
 fields. The hook checks the call against the grant and consumes it on use.

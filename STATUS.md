@@ -7,10 +7,10 @@ the first proving ground, not the product boundary.
 
 ## Current Line
 
-- Version: `4.4.3`
+- Version: `4.4.4`
 - Package: `@semacode/cli`
 - Last updated: 2026-12-06
-- Reference commit: `4b92b1b`
+- Reference commit: `47a2d6d`
 - Support: `suporte@otimitare.com`
 - Public boundary: local CLI, absolute managed launcher, bundled global skill,
   optional repo marketplace,
@@ -32,6 +32,9 @@ Every public publication must pass:
 - `npm run release:verificar-drift`
 
 ## Maintenance Focus
+
+- In Codex, scope cross-workspace edits and closure evidence to each governed
+  destination while preserving the client's native permissions.
 
 - Retry global lock acquisition when the lock changes during publication.
   Keep rejecting stable locks without a managed link or receipt.

@@ -2,7 +2,7 @@
 // Descrição: Confere escopo, executa os gates e vincula as evidências aos arquivos validados.
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -191,9 +191,48 @@ export async function configurarPoliticaAgente(base: string, teste: unknown): Pr
   await escreverArquivoWorkspaceSeguro(base, ARQUIVO_POLITICA, JSON.stringify(politica, null, 2) + "\n", { sobrescrever: true });
 }
 
-function arquivoSessao(sessao: string): string {
+function chaveSessao(sessao: string): string {
   if (!SESSAO.test(sessao)) throw new Error("Identificador de sessão do hook inválido.");
-  return PASTA_ESTADO + "/" + hash(sessao) + ".json";
+  return hash(sessao);
+}
+
+function arquivoSessao(sessao: string): string {
+  return PASTA_ESTADO + "/" + chaveSessao(sessao) + ".json";
+}
+
+function pastaDestinosSessao(sessao: string): string {
+  return PASTA_ESTADO + "/destinos/" + chaveSessao(sessao);
+}
+
+export async function registrarDestinoAgente(origem: string, sessao: string, destino: string): Promise<void> {
+  const arquivo = pastaDestinosSessao(sessao) + "/" + hash(destino) + ".json";
+  const escrita = await escreverArquivoWorkspaceSeguro(origem, arquivo, JSON.stringify(destino) + "\n");
+  if (escrita.status === "preservado" && await lerJsonSeguro(origem, arquivo) !== destino) {
+    throw new Error("Registro de workspace de destino incompatível.");
+  }
+}
+
+export async function conferirDestinosAgente(origem: string, sessao: string): Promise<DecisaoAgente | undefined> {
+  const pasta = pastaDestinosSessao(sessao);
+  await validarDestinosEscritaWorkspace(origem, [pasta]);
+  const nomes = await readdir(path.join(origem, pasta)).catch((erro: unknown) => {
+    if (ausente(erro)) return [];
+    throw erro;
+  });
+  for (const nome of nomes.sort()) {
+    if (!nome.endsWith(".json") || !SHA.test(nome.slice(0, -5))) continue;
+    const base = await lerJsonSeguro(origem, pasta + "/" + nome);
+    if (typeof base !== "string" || !path.isAbsolute(base) || hash(base) + ".json" !== nome) {
+      return falha("Registro de workspace de destino inválido.");
+    }
+    const prefixo = "No workspace " + JSON.stringify(base) + ": ";
+    const destino = await localizarPoliticaAgente(base);
+    if (destino?.base !== base || !await carregarVinculo(base, sessao)) {
+      return falha(prefixo + "restaure a configuração e o vínculo da mudança antes de concluir.");
+    }
+    const decisao = await decidirOperacaoAgente(base, sessao, "finalizar");
+    if (!decisao.permitido) return falha(prefixo + decisao.motivo);
+  }
 }
 
 async function carregarVinculo(base: string, sessao: string): Promise<VinculoAgente | undefined> {
@@ -833,6 +872,7 @@ export async function fecharMudancaAgente(base: string, sessao: string) {
 export async function decidirOperacaoAgente(
   base: string, sessao: string, fase: "editar" | "finalizar", arquivos: readonly string[] = [],
   fecharNoCliente = false,
+  antesDeAdmitirEdicao?: () => Promise<void>,
 ): Promise<DecisaoAgente> {
   const vinculo = await carregarVinculo(base, sessao);
   if (fase === "finalizar" && !vinculo?.edicaoAutorizada) return permite("Nenhuma edição admitida nesta sessão.");
@@ -873,6 +913,7 @@ export async function decidirOperacaoAgente(
     || !leituraProntaAntesDaEdicao(docs) || vinculo.contratoHash !== await hashContratos(base, contratosDaMudanca(mudanca, docs))) {
     return falha("Atualize a evidência de tecnologia, contrato e documentos com sema guard vincular antes de editar.");
   }
+  await antesDeAdmitirEdicao?.();
   await salvarVinculo(base, { ...vinculo, edicaoAutorizada: true, fechamento: undefined,
     cobertura: undefined, testesExecutados: undefined });
   return permite("Destino conferido com a mudança e a sessão vinculadas.");

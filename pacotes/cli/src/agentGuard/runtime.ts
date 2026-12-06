@@ -2,7 +2,15 @@
 // Descrição: Traduz chamadas nativas em decisões de governança.
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import { decidirNavegadorAgente, decidirOperacaoAgente, localizarPoliticaAgente, orientarFechamentoAgente, type DecisaoAgente } from "./decision.js";
+import {
+  conferirDestinosAgente,
+  decidirNavegadorAgente,
+  decidirOperacaoAgente,
+  localizarPoliticaAgente,
+  orientarFechamentoAgente,
+  registrarDestinoAgente,
+  type DecisaoAgente,
+} from "./decision.js";
 import { validarSintaxeInvocacaoPublica } from "../cliGrammar.js";
 
 export interface EventoAgente {
@@ -12,6 +20,7 @@ export interface EventoAgente {
   fase: "inicio" | "ler" | "shell" | "editar" | "finalizar" | "navegador" | "desconhecido";
   arquivos?: readonly string[];
   comando?: string;
+  cwdComando?: string;
   entradaNavegador?: unknown;
 }
 
@@ -89,17 +98,36 @@ export async function politicaDoDestino(arquivo: string): ReturnType<typeof loca
 export async function avaliarEventoAgente(evento: EventoAgente): Promise<DecisaoAgente> {
   try {
     const workspace = await localizarPoliticaAgente(evento.cwd);
+    const sessao = evento.cliente + ":" + evento.sessao;
     const arquivos = evento.arquivos?.map((arquivo) => path.resolve(evento.cwd, arquivo));
-    if (evento.fase === "editar") {
-      for (const arquivo of arquivos ?? []) {
-        const destino = await politicaDoDestino(arquivo);
-        if (destino && destino.base !== workspace?.base) {
+    if (evento.fase === "editar" && arquivos?.length) {
+      const destinos = await Promise.all(arquivos.map(politicaDoDestino));
+      const externo = destinos.find((destino) => destino && destino.base !== workspace?.base);
+      if (externo) {
+        if (evento.cliente !== "codex" || !workspace) {
           return { permitido: false, ativo: true, motivo: "A edição precisa partir de uma sessão no workspace protegido." };
         }
+        if (destinos.some((destino) => destino?.base !== externo.base)) {
+          return { permitido: false, ativo: true, motivo: "Separe as edições em uma chamada por workspace protegido." };
+        }
+        return await decidirOperacaoAgente(externo.base, sessao, "editar", arquivos, false,
+          () => registrarDestinoAgente(workspace.base, sessao, externo.base));
       }
     }
+    if (evento.fase === "shell") {
+      const destino = evento.cwdComando ? await localizarPoliticaAgente(evento.cwdComando) : workspace;
+      if (workspace || destino) {
+        const permitido = Boolean(destino && evento.comando && comandoSemaPermitido(evento.comando, sessao));
+        return {
+          permitido,
+          ativo: true,
+          motivo: permitido ? "Comando de leitura ou governança reconhecido."
+            : "Sema bloqueou shell genérico. Use leitura e edição nativas, ou os comandos do fluxo Sema.",
+        };
+      }
+      return { permitido: true, ativo: false, motivo: "Nenhum workspace governado pelo Sema localizado." };
+    }
     if (!workspace) return { permitido: true, ativo: false, motivo: "Nenhum workspace governado pelo Sema localizado." };
-    const sessao = evento.cliente + ":" + evento.sessao;
     if (evento.fase === "inicio") {
       return {
         permitido: true,
@@ -113,19 +141,14 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
     }
     if (evento.fase === "ler") return { permitido: true, ativo: true, motivo: "Ferramenta de leitura conhecida." };
     if (evento.fase === "navegador") return decidirNavegadorAgente(workspace.base, sessao, evento.entradaNavegador);
-    if (evento.fase === "shell") {
-      const permitido = evento.comando !== undefined && comandoSemaPermitido(evento.comando, sessao);
-      return {
-        permitido,
-        ativo: true,
-        motivo: permitido ? "Comando de leitura ou governança reconhecido."
-          : "Sema bloqueou shell genérico. Use leitura e edição nativas, ou os comandos do fluxo Sema.",
-      };
-    }
     if (evento.fase === "desconhecido") {
       return { permitido: false, ativo: true, motivo: "Sema não conseguiu comprovar o efeito dessa ferramenta." };
     }
-    return await decidirOperacaoAgente(workspace.base, sessao, evento.fase, arquivos, evento.cliente === "harness");
+    const decisao = await decidirOperacaoAgente(workspace.base, sessao, evento.fase, arquivos, evento.cliente === "harness");
+    if (evento.fase === "finalizar" && evento.cliente === "codex" && decisao.permitido) {
+      return await conferirDestinosAgente(workspace.base, sessao) ?? decisao;
+    }
+    return decisao;
   } catch {
     return { permitido: false, ativo: true, motivo: "Sema não pôde determinar autorização para a operação." };
   }

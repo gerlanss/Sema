@@ -166,6 +166,117 @@ test("native tool decisions require a scoped change, a real scaffold, and curren
   assert.doesNotMatch(reinicio.motivo, /agentes-on/u);
 });
 
+test("Codex admits edits and requires closure in the destination workspace", async (t) => {
+  const tmp = path.resolve(".tmp");
+  await mkdir(tmp, { recursive: true });
+  const base = await mkdtemp(path.join(tmp, "agent-workspaces-"));
+  t.after(() => rm(base, { recursive: true, force: true, maxRetries: 5 }));
+  const cwd = path.join(base, "chat");
+  const destino = path.join(base, "destino");
+  for (const workspace of [cwd, destino]) {
+    await mkdir(path.join(workspace, "contratos"), { recursive: true });
+    await writeFile(path.join(workspace, "AGENTS.md"), orientacaoAgente);
+    await writeFile(path.join(workspace, "sema.config.json"), JSON.stringify({
+      origens: ["./contratos"], diretoriosCodigo: ["."], alvos: ["javascript"], framework: "base",
+      saida: "./.tmp/generated", modoEstrito: true,
+    }));
+    await writeFile(path.join(workspace, contrato), contratoCalculo);
+    await writeFile(path.join(workspace, alvo), origem);
+    await writeFile(path.join(workspace, "package.json"), JSON.stringify({ type: "commonjs" }));
+  }
+
+  const teste = "calculo.test.cjs";
+  await writeFile(path.join(destino, teste), [
+    "const { test } = require('node:test');",
+    "const assert = require('node:assert/strict');",
+    "const { somar } = require('./app.js');",
+    "test('cálculo no destino', () => assert.equal(somar(3), 5));",
+  ].join("\n"));
+
+  const sessao = "codex:cross-root";
+  function sema(workspace: string, ...args: string[]) {
+    const result = spawnSync(process.execPath, [cli, ...args, "--json"], {
+      cwd: workspace, encoding: "utf8", windowsHide: true, timeout: 45_000,
+    });
+    assert.ok(result.stdout, result.stderr || result.error?.message);
+    return JSON.parse(result.stdout);
+  }
+  function vincular(workspace: string, intencao: string, ...opcoes: string[]) {
+    const preparo = sema(workspace, "docs-impacto", "--intencao", intencao, "--arquivo", contrato, "--arquivo", alvo);
+    assert.equal(preparo.ok, true, JSON.stringify(preparo.payload));
+    const leitura = sema(workspace, ...preparo.payload.proximasChamadas.finalizar.slice(0, -1));
+    assert.equal(leitura.ok, true, JSON.stringify(leitura.payload));
+    const vinculo = sema(workspace, "guard", "vincular", "--sessao", sessao,
+      "--mudanca-id", preparo.payload.mudancaId, "--alvo", "javascript", ...opcoes);
+    assert.equal(vinculo.ok, true, JSON.stringify(vinculo.payload));
+    return vinculo.payload;
+  }
+
+  const hookExe = fileURLToPath(new URL("../../pacotes/cli/dist/agentGuard/codex.js", import.meta.url));
+  function hook(evento: "PreToolUse" | "Stop", dados = {}) {
+    const result = spawnSync(process.execPath, [hookExe, evento], {
+      cwd, input: JSON.stringify({ hook_event_name: evento, cwd, session_id: "cross-root", ...dados }),
+      encoding: "utf8", windowsHide: true, timeout: 45_000,
+    });
+    assert.equal(result.status, 0, result.stderr || result.error?.message);
+    return JSON.parse(result.stdout);
+  }
+  const arquivoDestino = path.join(destino, alvo);
+  const patch = (...arquivos: string[]) => hook("PreToolUse", {
+    tool_name: "apply_patch",
+    tool_input: { command: [
+      "*** Begin Patch",
+      ...arquivos.flatMap((arquivo) => ["*** Update File: " + arquivo, "@@", "+// alteração conferida"]),
+      "*** End Patch",
+    ].join("\n") },
+  });
+  const shell = (command: string) => hook("PreToolUse", {
+    tool_name: "exec_command", tool_input: { command, workdir: destino },
+  });
+  const fechar = () => sema(destino, "guard", "fechar", "--sessao", sessao);
+
+  vincular(cwd, "Update the report in the chat workspace");
+  assert.match(JSON.stringify(patch(arquivoDestino)), /vincule a mudança/u);
+  assert.equal(await readFile(arquivoDestino, "utf8"), origem);
+  assert.deepEqual(hook("Stop"), {});
+
+  const preparo = vincular(destino, "Update the report in the destination workspace", "--teste-node", teste);
+  assert.deepEqual(preparo.alvos, ["javascript"]);
+  assert.ok((await readdir(path.join(destino, preparo.scaffold))).length > 0);
+  await assert.rejects(() => readFile(path.join(destino, ".sema/agentes.json")), { code: "ENOENT" });
+
+  assert.match(JSON.stringify(patch(arquivoDestino, alvo)), /uma chamada por workspace/u);
+  assert.deepEqual(hook("Stop"), {});
+  assert.match(JSON.stringify(shell("node --test")), /"permissionDecision":"deny"/u);
+  const comandoFechar = "sema guard fechar --sessao " + sessao + " --json";
+  assert.match(JSON.stringify(hook("PreToolUse", {
+    tool_name: "exec_command", tool_input: { command: comandoFechar, workdir: path.relative(cwd, destino) },
+  })), /"permissionDecision":"deny"/u);
+  assert.match(JSON.stringify(patch("../destino/pasta/../app.js")), /"permissionDecision":"deny"/u);
+  assert.deepEqual(shell(comandoFechar), {});
+  assert.deepEqual(patch(path.relative(cwd, arquivoDestino)), {});
+
+  await writeFile(arquivoDestino, origem.replace("+ 2", "+ 3"));
+  const pendente = hook("Stop");
+  assert.equal(pendente.decision, "block");
+  assert.match(pendente.reason, /destino.*sema guard fechar/u);
+  const falhou = fechar();
+  assert.equal(falhou.ok, false);
+  assert.deepEqual(falhou.payload.cobertura, [{ alvo: "javascript", estado: "falhou", comandos: ["node --test"] }]);
+  assert.equal(hook("Stop").decision, "block");
+
+  assert.deepEqual(patch(arquivoDestino), {});
+  await writeFile(arquivoDestino, origem + "// alteração conferida\n");
+  const fechado = fechar();
+  assert.equal(fechado.ok, true, JSON.stringify(fechado.payload));
+  assert.deepEqual(fechado.payload.cobertura, [{ alvo: "javascript", estado: "testado", comandos: ["node --test"] }]);
+  assert.deepEqual(hook("Stop"), {});
+  assert.equal(await readFile(path.join(cwd, alvo), "utf8"), origem);
+
+  await writeFile(arquivoDestino, origem + "// evidência venceu\n");
+  assert.equal(hook("Stop").decision, "block");
+});
+
 for (const tecnologia of ["rust", "python"] as const) {
   test("the " + tecnologia + " runner closes a change without registration and reports test failures", async (t) => {
     const comando = tecnologia === "rust" ? "cargo" : "pytest";

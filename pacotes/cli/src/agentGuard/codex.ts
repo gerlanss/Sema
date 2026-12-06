@@ -40,12 +40,25 @@ function bloquear(evento: EventoCodex, motivo: string) {
   };
 }
 
+function caminhoAbsoluto(valor: string): boolean {
+  return path.isAbsolute(valor) && (process.platform !== "win32" || path.parse(valor).root.length > 1);
+}
+
+function caminhoPatchValido(arquivo: string): boolean {
+  const raiz = path.parse(arquivo).root;
+  if ((raiz && !caminhoAbsoluto(arquivo)) || (process.platform !== "win32" && arquivo.includes("\\"))) return false;
+  const partes = arquivo.slice(raiz.length).split(process.platform === "win32" ? /[\\/]/u : "/");
+  // Só caminhos relativos podem subir a partir do cwd, antes de atravessar um diretório.
+  const primeiroNome = partes.findIndex((parte) => parte && parte !== "." && parte !== "..");
+  return !(raiz ? partes : partes.slice(Math.max(0, primeiroNome))).includes("..");
+}
+
 function classificarFerramenta(
   entrada: Record<string, unknown>,
   cwd: string,
   arquivosApplyPatch: (texto: string) => string[],
 ): { fase: "ler" | "shell" | "editar" | "navegador" | "desconhecido";
-  comando?: string; arquivos?: string[]; entradaNavegador?: unknown } {
+  comando?: string; cwdComando?: string; arquivos?: string[]; entradaNavegador?: unknown } | { motivoBloqueio: string } {
   const ferramenta = entrada.tool_name;
   if (typeof ferramenta !== "string") return { fase: "desconhecido" };
   const argumentos = objeto(entrada.tool_input);
@@ -55,19 +68,20 @@ function classificarFerramenta(
   if (ferramentasLeitura.has(ferramenta)) return { fase: "ler" };
   if (ferramentasShell.has(ferramenta) && typeof comando === "string") {
     const workdir = argumentos?.workdir;
-    if (workdir !== undefined && workdir !== null &&
-        (typeof workdir !== "string" || path.relative(cwd, path.resolve(cwd, workdir)) !== "")) {
-      return { fase: "desconhecido" };
+    if (workdir == null) return { fase: "shell", comando };
+    if (typeof workdir !== "string") return { fase: "desconhecido" };
+    const cwdComando = path.resolve(cwd, workdir);
+    if (path.relative(cwd, cwdComando) && !caminhoAbsoluto(workdir)) {
+      return { motivoBloqueio: "Use um workdir absoluto para os comandos Sema em outro workspace." };
     }
-    return { fase: "shell", comando };
+    return { fase: "shell", comando, cwdComando };
   }
   if (ferramentasPatch.has(ferramenta) && typeof comando === "string") {
-    try {
-      const arquivos = arquivosApplyPatch(comando);
-      if (arquivos.length) return { fase: "editar", arquivos };
-    } catch {
-      // A política do Sema decide ferramentas que não puderam ser classificadas.
+    const arquivos = arquivosApplyPatch(comando);
+    if (!arquivos.length || !arquivos.every(caminhoPatchValido)) {
+      return { motivoBloqueio: "Use caminhos inequívocos para os arquivos do patch." };
     }
+    return { fase: "editar", arquivos };
   }
   return { fase: "desconhecido" };
 }
@@ -78,7 +92,7 @@ export async function executarHookCodex(entrada: unknown, eventoEsperado?: Event
   const cwd = dados?.cwd;
   const sessao = dados?.session_id;
   if (!dados || !evento || (eventoEsperado && evento !== eventoEsperado) ||
-      typeof cwd !== "string" || !path.isAbsolute(cwd) || typeof sessao !== "string" || !sessao ||
+      typeof cwd !== "string" || !caminhoAbsoluto(cwd) || typeof sessao !== "string" || !sessao ||
       (evento === "Stop" && dados.stop_hook_active !== undefined && typeof dados.stop_hook_active !== "boolean")) {
     return bloquear(eventoEsperado ?? evento ?? "PreToolUse", motivoFalha);
   }
@@ -89,6 +103,7 @@ export async function executarHookCodex(entrada: unknown, eventoEsperado?: Event
     const acao = evento === "PreToolUse"
       ? classificarFerramenta(dados, cwd, arquivosApplyPatch)
       : { fase: evento === "SessionStart" ? "inicio" as const : "finalizar" as const };
+    if ("motivoBloqueio" in acao) return bloquear(evento, acao.motivoBloqueio);
     const decisao = await avaliarEventoAgente({ cliente: "codex", cwd, sessao, ...acao });
 
     if (evento === "SessionStart" && decisao.ativo) {
