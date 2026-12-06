@@ -779,7 +779,8 @@ async function executarTestesAgente(
           alvos: gruposNode, build: etapa === "build-node", timeout: 600_000 });
       }
       if (etapa === "arquivos-node") runners.push({
-        exe: process.execPath, args: ["--test", "--", ...testesNode.map((arquivo) => path.join(base, arquivo))],
+        // The diagnostics parser consumes TAP; Node's default reporter varies by version.
+        exe: process.execPath, args: ["--test", "--test-reporter=tap", "--", ...testesNode.map((arquivo) => path.join(base, arquivo))],
         rotulo: COMANDOS_AUTOMATICOS[etapa], alvos: gruposNode,
       });
       if (etapa === "rust") runners.push({ exe: "cargo", args: ["test"], rotulo: COMANDOS_AUTOMATICOS.rust, alvos: ["rust"] });

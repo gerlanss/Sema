@@ -12,6 +12,8 @@ import type {
   IrType,
 } from "@sema/nucleo";
 import {
+  camposExpect,
+  resolverCamposExpect,
   descreverEstruturaModulo,
   dividirTipoNoNivelRaiz,
   extrairTiposNomeados,
@@ -685,12 +687,38 @@ function gerarAtribuicoesGiven(task: IrTask, given: IrBlocoDeclarativo, modulo: 
 }
 
 function gerarAssercoesExpect(task: IrTask, expect: IrBlocoDeclarativo, modulo: IrModulo): string {
-  const campos = camposPorNome(task.output);
-  return expect.campos.flatMap((item) => {
-    if (item.nome === "sucesso") return [];
-    const campo = campos.get(item.nome);
-    if (!campo) return [];
-    return [`    assert_sema(resultado.${identificadorCpp(campo.nome)} == ${formatarValorTesteCpp(item.tipo, campo, modulo)}, ${literalStringCpp(`Saída inesperada para ${item.nome}`)});`];
+  const tipos = new Map([
+    ...modulo.types.map((tipo) => [tipo.nome, tipo.definicao.campos] as const),
+    ...modulo.entities.map((tipo) => [tipo.nome, tipo.campos] as const),
+  ]);
+  return camposExpect(expect).flatMap(({ caminho, valor }) => {
+    const nome = caminho.join(".");
+    if (nome === "sucesso" && !task.output.some((campo) => campo.nome === nome)) return [];
+    const campos = resolverCamposExpect(caminho, task.output, tipos);
+    const campo = campos?.at(-1);
+    const mensagem = literalStringCpp(`Saída inesperada para ${nome}`);
+    const tipoLiteral = campo && (campo.cardinalidade === "lista"
+      ? mapearTipoCpp(campo.tipoItem ?? "Json")
+      : tipoCampoCpp(campo).replace(/^std::optional<(.+)>$/, "$1"));
+    if (!campos || !campo || !tipoLiteral
+        || !(/^(std::string|std::int64_t|bool|double)$/.test(tipoLiteral) || enumDoCampo(campo, modulo))) {
+      return [`    assert_sema(false, ${literalStringCpp(`Expectativa não suportada em C++: ${nome}`)});`];
+    }
+    let acesso = "resultado";
+    const protecoes: string[] = [];
+    for (const pai of campos.slice(0, -1)) {
+      acesso += `.${identificadorCpp(pai.nome)}`;
+      if (tipoCampoCpp(pai).startsWith("std::optional<")) {
+        protecoes.push(`    assert_sema(${acesso}.has_value(), ${mensagem});`);
+        acesso += ".value()";
+      }
+    }
+    acesso += `.${identificadorCpp(campo.nome)}`;
+    const nulo = /^(nulo|null)$/i.test(valor.trim());
+    const literal = nulo && tipoCampoCpp(campo).startsWith("std::optional<")
+      ? "std::nullopt"
+      : formatarValorTesteCpp(valor, campo, modulo);
+    return [...protecoes, `    assert_sema(${acesso} == ${literal}, ${mensagem});`];
   }).join("\n");
 }
 
@@ -720,7 +748,8 @@ ${atribuicoes ? `${atribuicoes}\n` : ""}    ExecutionContext contexto{};
     };
   }
   const assercoes = gerarAssercoesExpect(task, caso.expect, modulo);
-  const esperaFalha = caso.expect.campos.some((campo) =>
+  const esperaFalha = !task.output.some((campo) => campo.nome === "sucesso")
+    && camposExpect(caso.expect).length === 1 && caso.expect.campos.some((campo) =>
     campo.nome === "sucesso" && ["falso", "false"].includes(removerAspas(campo.tipo).toLowerCase()));
   if (esperaFalha) {
     return {

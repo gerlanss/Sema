@@ -20,7 +20,7 @@ import { gerarRust } from "@sema/gerador-rust";
 import type { FonteImportacao } from "./importador.js";
 import type { EstruturaSaida } from "./tipos.js";
 import type { TemplateIniciar } from "./initTemplatesBase.js";
-import { comandoDisponivel, resolverExecucaoPytest, TSX_EXECUTOR_CLI } from "./execucoesExternas.js";
+import { comandoDisponivel, resolverExecucaoPytest, TSX_IMPORTADOR_CLI } from "./execucoesExternas.js";
 import { compilarCpp, executarBinarioNativo, executarTestesCargo, resolverToolchainCpp } from "./nativeToolchains.js";
 import {
   carregarConfiguracaoProjeto,
@@ -497,7 +497,7 @@ export function executarTestesGerados(
       }
       return { codigoSaida: 0, quantidadeTestes, saidaPadrao: "", saidaErro: "" };
     }
-    if (!TSX_EXECUTOR_CLI) {
+    if (!TSX_IMPORTADOR_CLI) {
       return {
         codigoSaida: 1,
         quantidadeTestes,
@@ -505,7 +505,13 @@ export function executarTestesGerados(
         saidaErro: "Nao foi possivel localizar o runner tsx junto da CLI para executar testes TypeScript.",
       };
     }
-    const execucao = spawnSync(process.execPath, [TSX_EXECUTOR_CLI, arquivoTeste], {
+    // O runner é um processo independente, inclusive quando chamado de node:test.
+    // O importador do tsx não abre o socket IPC do seu executável CLI.
+    const { NODE_TEST_CONTEXT: _contextoPai, ...env } = process.env;
+    const execucao = spawnSync(process.execPath, [
+      "--import", pathToFileURL(TSX_IMPORTADOR_CLI).href, "--test", arquivoTeste,
+    ], {
+      env,
       stdio: silencioso ? "pipe" : "inherit",
       cwd: baseSaida,
       encoding: silencioso ? "utf8" : undefined,
@@ -526,7 +532,9 @@ export function executarTestesGerados(
       }
       return { codigoSaida: 0, quantidadeTestes, saidaPadrao: "", saidaErro: "" };
     }
+    const { NODE_TEST_CONTEXT: _contextoPai, ...env } = process.env;
     const execucao = spawnSync(process.execPath, ["--test", path.join(baseSaida, arquivoTeste)], {
+      env,
       stdio: silencioso ? "pipe" : "inherit",
       encoding: silencioso ? "utf8" : undefined,
     });
@@ -748,7 +756,7 @@ export function executarTestesParaVerificacao(
   }
 
   const execucao = executarTestesGerados(alvo, baseSaida, arquivos, silencioso);
-  return { execucao, testesExecutados: alvo !== "rust" || execucao.quantidadeTestes > 0 };
+  return { execucao, testesExecutados: execucao.quantidadeTestes > 0 };
 }
 
 export function nomeSubpastaModulo(caminhoArquivo: string): string {

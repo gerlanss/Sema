@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { planejarExemplosOficiais } from "../../pacotes/cli/src/exemplosOficiais.js";
+import { criarPerfilContexto, salvarPerfilContexto } from "../../pacotes/cli/src/contextBudget.js";
 import { extrairPayloadResultadoCliV1 } from "../helpers/resultado-cli-v1.ts";
 
 const CLI = path.resolve("pacotes/cli/dist/bin.js");
@@ -448,23 +449,22 @@ test("sync-codex recusa junction em docs sem escrever fora do repositório", asy
 
 test("resumo e contexto-ia substituem hardlink local sem alterar o arquivo externo", async () => {
   const { base, repo, outside } = await criarSandbox("sema-contexto-hardlink-");
-  const contrato = path.resolve("contratos/sema/cli_runtime_local.sema");
+  const contrato = path.join(repo, "calculadora.sema");
   const sentinela = Buffer.from("conteudo externo intocavel\r\n", "utf8");
 
   try {
-    for (const caso of [
-      { comando: "resumo", arquivo: "resumo.md" },
-      { comando: "contexto-ia", arquivo: "resumo.md" },
-    ]) {
-      const pastaSaida = path.join(repo, caso.comando);
-      const externo = path.join(outside, `${caso.comando}.txt`);
-      const destino = path.join(pastaSaida, caso.arquivo);
+    await writeFile(contrato, await readFile("exemplos/calculadora.sema"));
+    await salvarPerfilContexto(repo, criarPerfilContexto(32768, 8192));
+    for (const comando of ["resumo", "contexto-ia"]) {
+      const pastaSaida = path.join(repo, comando);
+      const externo = path.join(outside, `${comando}.txt`);
+      const destino = path.join(pastaSaida, "resumo.micro.txt");
       await mkdir(pastaSaida, { recursive: true });
       await writeFile(externo, sentinela);
       await link(externo, destino);
 
-      const resultado = executarCli(process.cwd(), [
-        caso.comando,
+      const resultado = executarCli(repo, [
+        comando,
         contrato,
         "--saida",
         pastaSaida,
