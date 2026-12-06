@@ -92,11 +92,25 @@ sema sync-codex --json
 Agent tools that read `AGENTS.md` — Claude, Codex, zCode (GLM) and Kimi among
 them — load it as durable repository guidance.
 
-The CLI is the engine and source of truth; `AGENTS.md` is the automatic
-workspace protocol. The Sema skill bootstraps a project that does not have Sema
-yet and then delegates to the generated `AGENTS.md`. The npm lifecycle updates
-only Sema-managed launcher and skill roots; it never writes into plugin caches,
-credentials, the workspace, or `CODEX_HOME`.
+`AGENTS.md` carries the workspace protocol. The Sema skill bootstraps adoption
+and then delegates to the generated `AGENTS.md`.
+
+A global npm install configures native hooks for detected installations of
+Codex, Claude Code, OpenCode, and DeepSeek Harness. It preserves existing
+settings and hooks. Open a fresh session and complete any client trust prompts.
+Enforcement applies by default in workspaces with `sema.config.json` once the
+client loads the hooks.
+
+Codex and Claude Code can block edits and turn completion until the relevant
+checks pass. OpenCode enforces tool decisions and controls chat completion.
+DeepSeek Harness enforces tool decisions through `ToolGuard` and can ask the
+agent to continue when closure checks are pending.
+
+Use `sema guard vincular` to check the contract, scope, drift, and impact and
+generate a scaffold before edits. Set the project test command with
+`sema guard agentes-on --teste <json-array> --json`. The array starts with an
+absolute executable path, followed by its arguments. `sema guard fechar`
+rechecks the change and runs the configured tests.
 
 Use `sema skill status --json` for a read-only diagnosis and `sema skill sync
 --json` to repair the launcher and skill after `npm install --ignore-scripts`.

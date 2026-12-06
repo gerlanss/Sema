@@ -7,10 +7,10 @@ the first proving ground, not the product boundary.
 
 ## Current Line
 
-- Version: `4.3.0`
+- Version: `4.4.0`
 - Package: `@semacode/cli`
 - Last updated: 2026-12-05
-- Reference commit: `4fe9300`
+- Reference commit: `0aaa4ab`
 - Support: `suporte@otimitare.com`
 - Public boundary: local CLI, absolute managed launcher, bundled global skill,
   optional repo marketplace,
@@ -32,6 +32,9 @@ Every public publication must pass:
 - `npm run release:verificar-drift`
 
 ## Maintenance Focus
+
+- Ship Rust as a native generation target with Cargo verification. Install
+  hooks for detected Codex, Claude Code, OpenCode, and DeepSeek Harness clients.
 
 - Expose identical status/counts blocks in compact and complete drift JSON,
   preserve legacy fields, and document exact session-profile paths for agents.

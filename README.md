@@ -11,9 +11,9 @@ through implementation and closure.
 
 `intent -> contract -> constraints -> impact -> execution -> evidence`
 
-Proven with Claude, Codex, zCode (GLM) and Kimi. Sema is agent-neutral: the
-generated workspace protocol is `AGENTS.md`, the cross-agent standard, and any
-tool that reads it can operate under Sema governance.
+The global npm installer configures native hooks for detected installations of
+Codex, Claude Code, OpenCode, and DeepSeek Harness. These hooks apply Sema's
+checks before agents edit files. [Automatic agent setup](#automatic-agent-setup)
 
 ## Why it exists
 
@@ -258,13 +258,32 @@ sema sync-codex --json      # regenerates AGENTS.md and context artifacts
 ```
 
 Initialization preserves existing files; `--force` is never automatic, and
-symlinks or junctions below the workspace boundary are rejected. The npm
-lifecycle synchronizes the managed launcher and skill and prepares supported agent
-integrations in recognized configuration locations. It preserves unrelated settings
-and applies enforcement by default in adopted workspaces when the client
-loads its hook. See [Agent enforcement](./docs/cli.md#agent-enforcement). `sema skill status --json`
-is read-only; `sema skill sync --json` repairs after an `--ignore-scripts`
-install. A Codex plugin channel is optional:
+symlinks or junctions below the workspace boundary are rejected.
+
+### Automatic agent setup
+
+The installer preserves existing settings and hooks. Open a fresh agent session
+after installing and complete any trust prompts in the client. Once the client
+loads the hooks, Sema enforces the workflow by default in workspaces with
+`sema.config.json`.
+
+| Client | Enforcement in a governed workspace |
+| --- | --- |
+| Codex and Claude Code | Require a bound change before edits and can block turn completion until verification passes. |
+| OpenCode | Requires a bound change before edits. OpenCode controls when the chat ends. |
+| DeepSeek Harness | Enforces tool decisions through `ToolGuard` and can ask the agent to continue when closure checks are pending. |
+
+`sema guard vincular` checks required readings, validates the contract, runs
+fresh drift and impact analysis, and generates a scaffold before editing.
+`sema guard fechar` rechecks the current files and runs the project's tests.
+Set the test command from the workspace root with
+`sema guard agentes-on --teste <json-array> --json`. The array starts with the
+absolute path to the test executable, followed by its arguments.
+[Full agent setup and verification workflow](./docs/cli.md#agent-enforcement)
+
+`sema skill status --json` checks the launcher and skill. `sema skill sync --json`
+repairs them after an `--ignore-scripts` install. The Codex plugin is also available
+through its marketplace.
 
 ```bash
 codex plugin marketplace add gerlanss/Sema
