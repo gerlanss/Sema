@@ -143,9 +143,9 @@ module sema.produto.fronteira_repositorios {
       usar_site_como_email_de_suporte
       usar_mit_com_permissao_de_revenda
       permitir_replicacao_para_venda_comercial
-      publicar_preflight_de_autorizacao_local
+      publicar_gate_de_licenca_credencial_ou_ativacao_da_cli
       publicar_billing_licenca_credito_token_ou_painel
-      publicar_entrypoint_para_cliente_nao_codex
+      publicar_entrypoint_documental_duplicado_por_cliente
       publicar_skill_codex_como_opcional
       duplicar_governanca_do_agents_md_na_skill
       publicar_plugin_com_mcp_app_token_ou_auth_propria

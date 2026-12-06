@@ -1,0 +1,137 @@
+module sema.produto.governanca_ia.execucao {
+  docs {
+    resumo: "Aplica gates locais antes das ferramentas de escrita e exige evidência atual antes da conclusão nos clientes com cobertura comprovada."
+  }
+
+  task decidir_operacao_de_agente {
+    input {
+      sessao: Texto required
+      fase: Texto required
+      arquivos: Lista<Texto>
+    }
+    output {
+      permitido: Booleano
+      motivo: Texto
+    }
+    rules {
+      sessao deve_ser vinculada_a_mudanca_do_workspace
+      arquivos deve_ser dentro_do_escopo_declarado
+    }
+    forbidden {
+      confundir_indice_com_autorizacao_de_edicao
+      liberar_alvo_sem_validar_identidade_e_escopo
+      liberar_fechamento_com_evidencia_desatualizada
+      substituir_permissoes_nativas_do_cliente
+    }
+    guarantees {
+      permitido deve_ser falso quando decisao_indisponivel
+      permitido deve_ser verdadeiro somente_quando gates_aplicaveis_confirmados
+      permitido deve_ser avaliado_apos_validar_impacto_drift_e_geracao_do_scaffold
+    }
+    impl {
+      ts: cli.src.agent_guard.decision.decidirOperacaoAgente
+    }
+    vinculos {
+      arquivo: "pacotes/cli/src/agentGuard/decision.ts"
+      arquivo: "pacotes/cli/src/agentGuard/command.ts"
+      arquivo: "pacotes/cli/src/comandos.ts"
+      arquivo: "pacotes/cli/src/cliGrammar.ts"
+      arquivo: "testes/integracao/agent-guard.test.ts"
+      simbolo: cli.src.agent_guard.decision.decidirOperacaoAgente
+    }
+  }
+
+  task aplicar_decisao_no_cliente {
+    input {
+      evento_nativo: Texto required
+      cliente: Texto required
+    }
+    output {
+      chamada_permitida: Booleano
+      cobertura: Texto
+    }
+    guarantees {
+      chamada_permitida deve_ser falso quando decisao_de_escrita_nao_for_positiva
+      cobertura deve_ser limitada_aos_eventos_confirmados
+    }
+    forbidden {
+      alterar_confianca_nativa_silenciosamente
+      relatar_bloqueio_ativo_sem_prova_do_cliente
+      relatar_interceptacao_nativa_bionic_sem_interface_publica
+    }
+    impl {
+      ts: cli.src.agent_guard.runtime.avaliarEventoAgente
+    }
+    vinculos {
+      arquivo: "pacotes/cli/src/agentGuard/runtime.ts"
+      arquivo: "pacotes/cli/src/agentGuard/codex.ts"
+      arquivo: "pacotes/cli/src/agentGuard/opencode.ts"
+      arquivo: "pacotes/cli/src/agentGuard/harness.ts"
+      simbolo: cli.src.agent_guard.runtime.avaliarEventoAgente
+    }
+  }
+
+  task gravar_por_processo_separado {
+    input {
+      sessao: Texto required
+      arquivo: Texto required
+      hash_anterior: Texto required
+      conteudo: Texto required
+    }
+    output {
+      gravou: Booleano
+    }
+    rules {
+      arquivo deve_ser destino_exato_do_escopo
+      hash_anterior deve_ser confirmar_versao_lida_do_arquivo
+    }
+    forbidden {
+      gravar_antes_do_veredito_positivo
+      executar_conteudo_recebido
+      delegar_poder_de_escrita_ao_agente_isolado
+      declarar_interceptacao_de_conclusao_no_bionic
+    }
+    guarantees {
+      gravou deve_ser falso quando o_destino_ou_escopo_divergir
+      gravou deve_ser verdadeiro somente_quando veredito_e_versao_confirmados
+    }
+    impl {
+      ts: cli.src.agent_guard.writer.gravarComGuardaAgente
+    }
+    vinculos {
+      arquivo: "pacotes/cli/src/agentGuard/writer.ts"
+      arquivo: "pacotes/cli/src/agentGuard/command.ts"
+      simbolo: cli.src.agent_guard.writer.gravarComGuardaAgente
+    }
+  }
+  task instalar_integracoes_de_agentes {
+    input {
+      diretorio_usuario: Texto required
+      plataforma: Texto required
+    }
+    output {
+      integracoes: Texto
+    }
+    guarantees {
+      integracoes deve_ser refletir_instalacao_e_ativacao_reais
+      integracoes deve_ser sem_mutacao_global_quando_instalacao_local
+    }
+    forbidden {
+      sobrescrever_configuracao_nao_gerenciada
+      modificar_cache_interno_do_cliente
+      configurar_cliente_nao_detectado
+      adotar_workspace_por_instalacao_global
+      marcar_bloqueio_ativo_apenas_por_configuracao_gerada
+    }
+    impl {
+      ts: cli.src.agent_guard.install.instalarIntegracoesAgente
+    }
+    vinculos {
+      arquivo: "pacotes/cli/src/agentGuard/install.ts"
+      arquivo: "pacotes/cli/scripts/postinstall.mjs"
+      arquivo: "pacotes/cli/src/distribuicao/index.ts"
+      arquivo: "testes/unidade/agent-guard-install.test.ts"
+      simbolo: cli.src.agent_guard.install.instalarIntegracoesAgente
+    }
+  }
+}

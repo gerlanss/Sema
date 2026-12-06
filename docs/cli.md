@@ -170,6 +170,50 @@ sema sync-codex --json
 Codex automatically loads `AGENTS.md` as repository guidance. Sema is an
 independent product and is not affiliated with or endorsed by OpenAI.
 
+## Agent enforcement
+
+The global npm lifecycle prepares detected Codex, OpenCode and DeepSeek Harness
+integrations. Open a fresh agent session after installation. Review the hook in
+Codex using Settings → Hooks or /hooks. Codex CLI 0.173.0 introduced blocking
+when a supported hook itself fails to launch or run. The installer reports
+configuration and trust status separately from verified enforcement.
+
+Enable the policy from an adopted workspace as its operator. Supply an absolute
+test executable with argument strings in one JSON array. Sema runs that command
+directly without a shell. Use a runner that reports failure with a nonzero exit code.
+
+    sema guard agentes-on --teste <json-array-of-executable-and-arguments> --json
+    sema docs-impacto --intencao <change> --arquivo <contract> --arquivo <target> --json
+    sema finalizar-mudanca --mudanca-id <id> --doc-lida <read-document> --json
+    sema guard vincular --sessao <id-reported-by-hook> --mudanca-id <id> --json
+    sema guard fechar --sessao <id-reported-by-hook> --json
+
+Repeat the file and reading arguments for each scoped target and required document.
+Binding runs validation, fresh drift, impact and scaffold generation for the
+affected contracts. The scaffold stays under the managed state directory.
+Native edit calls have to match the bound targets. The finish gate verifies
+documentation, fresh drift and the configured application tests, and binds the
+result to the current scoped files. The shell hook only accepts supported
+literal read and governance commands inside an active workspace.
+
+OpenCode 1.14 uses the native tool hook for writes. Its chat termination has no
+supported interception point. Harness uses its final ToolGuard for tool calls
+and can request another agent step while closing. The Bionic installer status
+reports the absence of a public hook for native vetoes. Protecting the same
+files from tools outside these hooks requires a process or OS sandbox.
+
+For a client confined to a read-only workspace, a separate writer process can
+accept UTF-8 proposals on standard input with
+
+    sema guard gravar --sessao bionic:<id> --arquivo <target> --sha256 <expected> --json
+
+Bind that isolated session with the same scope and gates before calling the
+writer. The expected hash is the SHA-256 of the bytes that the agent read.
+Run the writer separately with exclusive access to the writable workspace.
+The read-only client must have no writable alias to those files. The writer
+has no network listener and leaves the client’s chat completion under its
+native control. Run the finish gate separately on the written result.
+
 ## Required Local Flow
 
 Codex and humans should use the same local sequence before changing governed

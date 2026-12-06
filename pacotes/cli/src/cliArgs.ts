@@ -42,7 +42,7 @@ export const OPCOES_COM_VALOR = new Set([
   "--intencao",
   "--arquivo",
   "--doc-lida",
-  "--mudanca-id",
+  "--mudanca-id", "--sessao", "--teste", "--sha256",
   "--texto",
   "--texto-arquivo",
   "--operation-code",

@@ -914,6 +914,15 @@ async function main() {
       throw new Error("The npm install did not include @sema/gerador-lua.");
     }
 
+    const arquivosAgentes = ["codex", "opencode", "harness", "install", "decision", "runtime", "command", "writer"];
+    for (const arquivo of arquivosAgentes) {
+      const relativo = path.join("dist", "agentGuard", arquivo + ".js");
+      const [compilado, instalado] = await Promise.all([
+        readFile(path.join(raiz, "pacotes", "cli", relativo)),
+        readFile(path.join(basePacote, relativo)),
+      ]);
+      if (!instalado.equals(compilado)) throw new Error("The installed agent integration differs from the compiled CLI: " + arquivo);
+    }
     const manifestInstalado = JSON.parse(await readFile(path.join(basePacote, "package.json"), "utf8"));
     if (
       manifestInstalado.scripts?.postinstall !== "node scripts/postinstall.mjs" ||

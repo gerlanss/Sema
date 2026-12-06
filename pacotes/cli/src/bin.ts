@@ -7,6 +7,7 @@ import pacoteCli from "../package.json" with { type: "json" };
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ehCliControlError } from "./cliControlError.js";
+import { obterPosicionais } from "./cliArgs.js";
 import { validarSintaxeInvocacaoPublica } from "./cliGrammar.js";
 import { detectarHelpAntesDispatch } from "./cliHelp.js";
 import { criarAjudaRaiz } from "./cliHelpTexto.js";
@@ -31,13 +32,14 @@ interface ExecucaoRuntimeJsonCapturada {
 function executarRuntimeJsonCapturado(
   argv: readonly string[],
 ): ExecucaoRuntimeJsonCapturada | null {
+  const recebeProposta = argv[0] === "guard" && obterPosicionais([...argv])[1] === "gravar";
   const execucao = spawnSync(process.execPath, [CAMINHO_RUNTIME_CLI, ...argv], {
     cwd: process.cwd(),
     env: process.env,
     encoding: "utf8",
     maxBuffer: LIMITE_BUFFER_RUNTIME_JSON,
     shell: false,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: [recebeProposta ? "inherit" : "ignore", "pipe", "pipe"],
     windowsHide: true,
   });
 

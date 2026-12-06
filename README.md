@@ -259,8 +259,9 @@ sema sync-codex --json      # regenerates AGENTS.md and context artifacts
 
 Initialization preserves existing files; `--force` is never automatic, and
 symlinks or junctions below the workspace boundary are rejected. The npm
-lifecycle owns only the managed launcher and skill directories — never plugin
-caches, credentials, the workspace or `CODEX_HOME`. `sema skill status --json`
+lifecycle synchronizes the managed launcher and skill and prepares supported agent
+integrations in recognized configuration locations. It preserves unrelated settings
+and leaves workspace activation explicit. See [Agent enforcement](./docs/cli.md#agent-enforcement). `sema skill status --json`
 is read-only; `sema skill sync --json` repairs after an `--ignore-scripts`
 install. A Codex plugin channel is optional:
 

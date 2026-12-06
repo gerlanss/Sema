@@ -24,6 +24,7 @@ import type {
   ResultadoDistribuicaoGlobal,
 } from "./tipos.js";
 
+export { instalarIntegracoesAgente } from "../agentGuard/install.js";
 export {
   sincronizarLauncherGlobal,
   statusLauncherGlobal,

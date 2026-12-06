@@ -44,9 +44,14 @@ async function comandoSyncPrismaHandler(
 
 async function comandoGuard(
   posicionais: string[],
-  _args: string[],
+  args: string[],
   emJson: boolean,
 ): Promise<number> {
+  const operacao = posicionais[0];
+  if (operacao === "agentes-on" || operacao === "vincular" || operacao === "fechar" || operacao === "gravar") {
+    const { comandoGuardAgentes } = await import("./agentGuard/command.js");
+    return comandoGuardAgentes(operacao, args, emJson);
+  }
   const { ativarGuarda, desativarGuarda, statusGuarda } = await import("./guard.js");
   const baseProjeto = process.cwd();
   const subcomando = posicionais[0] ?? "status";

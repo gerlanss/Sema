@@ -120,6 +120,7 @@ module sema.produto.fronteira_repositorios.empacotamento.smoke {
       aceitar_tarball_com_prepack_postpack_guard_ou_codigo_cas
       aceitar_tarball_sem_qualquer_um_dos_12_runtimes
       aceitar_tarball_sem_docs_exemplos_skill_ou_postinstall
+      aceitar_tarball_sem_adaptadores_compilados_de_governanca
       aceitar_saida_por_junction_ou_sem_raiz_canonica_e_identidade_estavel
       aceitar_publicacao_cross_volume_sem_temporario_wx_fsync_no_volume_de_saida
       aceitar_publicacao_que_substitui_destino_existente

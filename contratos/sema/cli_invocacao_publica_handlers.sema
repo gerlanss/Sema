@@ -55,7 +55,8 @@ module sema.produto.cli_invocacao_publica.handlers {
     forbidden {
       encaminhar_console_log_error_warn_ou_debug_do_handler_ao_terminal_publico
       encaminhar_process_stdout_write_ou_process_stderr_write_do_handler_ao_terminal_publico
-      iniciar_subprocesso_com_stdio_inherit_no_modo_json
+      herdar_stdout_ou_stderr_do_subprocesso_no_modo_json
+      herdar_stdin_em_comando_que_nao_recebe_proposta_de_gravacao
       encaminhar_stdout_ou_stderr_de_subprocesso_ao_terminal_publico
       misturar_log_bruto_com_documento_json_publico
       publicar_stderr_bruto_no_payload

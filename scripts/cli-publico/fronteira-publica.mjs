@@ -25,7 +25,7 @@ const MARCADORES_CONTEUDO_PRIVADO = [
 const MARCADOR_NOME_TOOL_MCP_LEGADO = /\bsema_(?:docs_impacto|finalizar_mudanca|inspecionar|drift|impacto|exemplos)\b/i;
 const MARCADOR_MOJIBAKE_VISIVEL = /\uFFFD|\u00C3[\u0080-\u00BF]|\u00C2[\u0080-\u00BF]|âš|ï¸/u;
 const ARTEFATO_NAO_PUBLICAVEL = /(?:^|\/)(?:[^/]+\.(?:map|pem|key|p12|pfx)|\.env(?:\.|$)|billing(?:\/|\.|$))/iu;
-const ARQUIVO_RUNTIME_VISIVEL = /^package\/dist\/(?:(?:discovery|sistemasInterativos)\/[^/]+|(?:agentContext|agentContextPack|agentContextTipos|agentEntryPoints|doctorCommand|docs\.part01|exemplosOficiais|fsGovernado|index\.part0[1-8]|initCommand|initTemplatesBase|workspaceWrite))\.(?:js|d\.ts|json)$/i;
+const ARQUIVO_RUNTIME_VISIVEL = /^package\/dist\/(?:(?:agentGuard|discovery|sistemasInterativos)\/[^/]+|(?:agentContext|agentContextPack|agentContextTipos|agentEntryPoints|doctorCommand|docs\.part01|exemplosOficiais|fsGovernado|index\.part0[1-8]|initCommand|initTemplatesBase|workspaceWrite))\.(?:js|d\.ts|json)$/i;
 const PACOTES_RUNTIME_PUBLICOS = [
   "@sema/nucleo", "@sema/padroes", "@sema/gerador-lua", "@sema/gerador-typescript",
   "@sema/gerador-python", "@sema/gerador-dart", "@sema/gerador-javascript",

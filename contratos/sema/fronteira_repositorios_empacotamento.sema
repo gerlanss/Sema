@@ -76,8 +76,8 @@ module sema.produto.fronteira_repositorios.empacotamento {
       incluir_artefato_sensivel
       incluir_dependencia_file_no_tarball_publico
       incluir_doc_removida
-      incluir_preflight_de_autorizacao_local
-      incluir_entrypoint_para_cliente_nao_codex
+      incluir_gate_de_licenca_credencial_ou_ativacao_da_cli
+      incluir_entrypoint_documental_duplicado_por_cliente
       empacotar_tarball_sem_preservar_exports_map
       permitir_deep_import_dist_pipelineConteudo
       publicar_avaliador_interno_pipeline_conteudo_em_subpath_publico
@@ -94,6 +94,7 @@ module sema.produto.fronteira_repositorios.empacotamento {
       deixar_temporario_de_publicacao_residual
       omitir_qualquer_um_dos_12_runtimes
       omitir_docs_exemplos_skill_ou_postinstall
+      omitir_adaptadores_de_governanca_e_escritor_isolado
       empacotar_prepack_postpack_guard_ou_codigo_cas_no_tarball
       escrever_destino_sem_raiz_canonica_dev_ino_e_cadeia_fisica_revalidada
       criar_componente_abaixo_de_junction_symlink_ou_reparse_point

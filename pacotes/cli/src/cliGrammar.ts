@@ -246,9 +246,19 @@ function validarSync(args: readonly string[]): boolean {
 }
 
 function validarGuard(args: readonly string[]): boolean {
-  const parsed = parsearArgumentos(args, { maxPosicionais: 1 });
-  return parsed !== null && (parsed.posicionais.length === 0
-    || new Set(["on", "off", "status"]).has(parsed.posicionais[0]!));
+  const parsed = parsearArgumentos(args, { opcoes: ["--sessao", "--mudanca-id", "--teste", "--arquivo", "--sha256"], maxPosicionais: 1 });
+  if (!parsed) return false;
+  switch (parsed.posicionais[0] ?? "status") {
+    case "agentes-on": return usaSomenteOpcoes(parsed, ["--teste"]) && Boolean(valorOpcao(parsed, "--teste"));
+    case "vincular": return usaSomenteOpcoes(parsed, ["--sessao", "--mudanca-id"])
+      && Boolean(valorOpcao(parsed, "--sessao")) && Boolean(valorOpcao(parsed, "--mudanca-id"));
+    case "fechar": return usaSomenteOpcoes(parsed, ["--sessao"]) && Boolean(valorOpcao(parsed, "--sessao"));
+    case "gravar": return usaSomenteOpcoes(parsed, ["--sessao", "--arquivo", "--sha256"])
+      && Boolean(valorOpcao(parsed, "--sessao")) && Boolean(valorOpcao(parsed, "--arquivo"))
+      && /^[a-f0-9]{64}$/u.test(valorOpcao(parsed, "--sha256") ?? "");
+    case "on": case "off": case "status": return parsed.opcoes.size === 0;
+    default: return false;
+  }
 }
 
 const OPCOES_PROFILE = [

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SEMA-GOVERNED: sema.produto.fronteira_repositorios.empacotamento, sema.produto.fronteira_repositorios.empacotamento.postinstall
 // Consulte contratos/sema/fronteira_repositorios_empacotamento_postinstall.sema antes de editar.
-// Descricao: sincroniza launcher e skill globais somente no lifecycle npm --global.
+// Descricao: sincroniza a distribuição e registra adaptadores detectados no lifecycle npm --global.
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -120,12 +120,22 @@ export async function executarPostinstall({
   ) {
     throw erroPublico("DISTRIBUICAO_NAO_PRONTA");
   }
+  const integracoes = typeof api.instalarIntegracoesAgente === "function"
+    ? await api.instalarIntegracoesAgente({
+      ambiente,
+      plataforma,
+      diretorioUsuario,
+      executavelNode,
+      raizPacote: raizPacoteAbsoluta,
+    })
+    : undefined;
   return {
     estado: "READY",
     motivo: "distribution_ready",
     instalacao_local_no_op: false,
     distribuicao_pronta: true,
-    alterado: resultado.alterado,
+    alterado: resultado.alterado || Boolean(integracoes?.some((item) => item.alterado)),
+    ...(integracoes ? { integracoes } : {}),
   };
 }
 
@@ -138,6 +148,9 @@ if (executadoDiretamente()) {
     .then((resultado) => {
       if (resultado?.estado !== "no_op") {
         console.log("Sema global launcher and AI skill synchronized.");
+        for (const item of resultado.integracoes ?? []) {
+          console.log(`Sema agent ${item.agente}: ${item.estado} (${item.motivo})`);
+        }
       }
     })
     .catch((erro) => {
