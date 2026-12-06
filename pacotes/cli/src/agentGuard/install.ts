@@ -305,8 +305,9 @@ async function configurarHarness(c: Contexto): Promise<EstadoIntegracao> {
   const destino = path.join(raiz, "cordis.patch.yml");
   const antes = await lerConfiguracao(c.diretorioUsuario, destino);
   const conteudo = marcadorHarness + "\n- insert:\n    - id: sema-governance\n      name: "
-    + JSON.stringify(pathToFileURL(arquivo).href) + "\n";
-  const padraoGerenciado = /^# SEMA-MANAGED: agent-governance\/deepseek-harness-v1\r?\n- insert:\r?\n    - id: sema-governance\r?\n      name: "file:[^"\r\n]+\/agentGuard\/harness\.js"\r?\n$/u;
+    + JSON.stringify(pathToFileURL(arquivo).href) + "\n"
+    + "      config:\n        executavelNode: " + JSON.stringify(c.executavelNode) + "\n";
+  const padraoGerenciado = /^# SEMA-MANAGED: agent-governance\/deepseek-harness-v1\r?\n- insert:\r?\n    - id: sema-governance\r?\n      name: "file:[^"\r\n]+\/agentGuard\/harness\.js"\r?\n(?:      config:\r?\n        executavelNode: "(?:[^"\r\n\\]|\\.)+"\r?\n)?$/u;
   if (antes !== undefined && !padraoGerenciado.test(antes)) {
     return resultado("harness", "CONFLITO_CONFIGURACAO", "patch_global_usuario_preservado");
   }

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -208,6 +209,117 @@ test("native tool decisions require a scoped change, a real scaffold, and curren
   assert.equal(reinicio.permitido, true, reinicio.motivo);
   assert.match(reinicio.motivo, /Declare a tecnologia com --alvo/u);
   assert.doesNotMatch(reinicio.motivo, /agentes-on/u);
+});
+
+test("Harness and OpenCode run the installed Sema launcher with no sema on PATH", async (t) => {
+  const base = await mkdtemp(path.join(process.cwd(), "sema-launcher-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const binVazio = path.join(base, "path-vazio");
+  await mkdir(binVazio);
+  await mkdir(path.join(base, "contratos"));
+  await writeFile(path.join(base, "sema.config.json"), JSON.stringify({
+    origens: ["./contratos"], diretoriosCodigo: ["."], alvoPadrao: "javascript",
+  }));
+  await writeFile(path.join(base, contrato), contratoCalculo);
+  await writeFile(path.join(base, alvo), origem);
+  const sync = spawnSync(process.execPath, [cli, "sync-codex", "--json"], { cwd: base, encoding: "utf8", timeout: 30_000 });
+  assert.equal(sync.status, 0, sync.stdout || sync.stderr);
+  const { apply } = await import("../../pacotes/cli/dist/agentGuard/harness.js");
+  const { OpenCodeSema: openCodeDist } = await import("../../pacotes/cli/dist/agentGuard/opencode.js");
+  type Ctx = Parameters<typeof apply>[0];
+  let verificar: Parameters<Ctx["tools"]["guard"]>[0] | undefined;
+  type Resposta = { kind: "allow" | "ask" | "cancel" } | { kind: "deny"; reason: string };
+  type Execucao = Parameters<Parameters<Ctx["tools"]["guard"]>[0]>[0];
+  type PreExecucao = (exec: Execucao, next: () => Promise<Resposta>) => Promise<Resposta>;
+  let executar: PreExecucao | undefined;
+  apply({
+    tools: { guard: (hook) => { verificar = hook; return () => {}; } },
+    workingDirectory: { ensure: async () => base },
+    logger: { warn: () => {} },
+    on: ((evento: string, listener: typeof executar) => {
+      if (evento === "tools/pre-execute") executar = listener;
+    }) as Ctx["on"],
+  }, { executavelNode: process.execPath });
+  assert.ok(executar && verificar);
+  const signal = new AbortController().signal;
+  const agent = { session: { header: { id: "launcher" } }, steer: () => {} };
+  const call = (name: "bash" | "pwsh", command: string) => ({
+    name, arguments: { command, workdir: base }, signal, agent,
+  });
+  const windows = process.platform === "win32";
+  const shell = windows ? "pwsh" : "bash";
+  const absShell = windows ? path.join(process.env.SystemRoot || "C:/Windows",
+    "System32", "WindowsPowerShell", "v1.0", "powershell.exe") : "/bin/bash";
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== "path"));
+  env.PATH = binVazio;
+  const run = (command: string) => spawnSync(absShell, windows
+    ? ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command] : ["--noprofile", "--norc", "-c", command],
+    { cwd: base, env, encoding: "utf8", timeout: 15_000, windowsHide: true });
+  assert.notEqual(run("sema --version").status, 0);
+  assert.match(run("sema --version").stderr, /sema/iu);
+
+  const wrapper = '& "$env:SystemRoot/PowerShell.exe" -File "$HOME/.sema/bin/sema-managed.ps1" sessao "teste" --json';
+  const negar = await executar(call(shell, wrapper), async () => { assert.fail("wrapper alternativo chegou ao shell"); });
+  assert.equal(negar.kind, "deny");
+  if (negar.kind !== "deny") assert.fail("wrapper inválido aceito");
+  const cliSub = ' sessao "descreva a tarefa" --json';
+  const apos = "ou outra operação: ";
+  assert.ok(negar.reason.includes(apos), negar.reason);
+  const prefixo = negar.reason.split(apos)[1]!.split(cliSub)[0]!;
+  assert.ok(prefixo.includes("bin.js"), negar.reason);
+  const sessaoArgs = ' sessao "Mini-SaaS de reservas em Rust" --janela-contexto 65000 --json';
+  const exata = call(shell, prefixo + sessaoArgs);
+  assert.equal((await executar(exata, async () => {
+    assert.equal(verificar!(exata), undefined);
+    const resultado = run(exata.arguments.command);
+    assert.equal(resultado.status, 0, resultado.stderr);
+    const json = JSON.parse(resultado.stdout);
+    assert.equal(json.schemaVersion, "sema.cli.result/v1");
+    assert.equal(json.command, "sessao");
+    assert.equal(json.payload.execucaoAutorizada, false);
+    return { kind: "allow" };
+  })).kind, "allow");
+  for (const cmd of [
+    prefixo + " --version; pwd",
+    prefixo + " guard fechar --sessao harness:outra --json",
+    prefixo + " --version extra",
+    prefixo.replace("bin.js", "outra.js") + " --version",
+  ]) assert.equal((await executar(call(shell, cmd), async () => assert.fail(cmd))).kind, "deny");
+
+  // Exercise the real subprocess path used when OpenCode hosts plugins in Bun.
+  const open = await openCodeDist({ directory: base }, { executavelNode: process.execPath });
+  const event = { tool: "bash", sessionID: "launcher" };
+  const openCall = (command: string) => open["tool.execute.before"](event, { args: { command, workdir: base } });
+  await assert.rejects(openCall(wrapper), /launcher oficial deste adaptador/u);
+  await openCall(prefixo + sessaoArgs);
+  const opc = run(prefixo + sessaoArgs);
+  assert.equal(opc.status, 0, opc.stderr);
+  assert.equal(JSON.parse(opc.stdout).command, "sessao");
+  await assert.rejects(openCall(prefixo + " --version && pwd"), /bloqueou shell genérico/u);
+  await assert.rejects(openCall(prefixo.replace("bin.js", "outra.js") + " --version"), /bloqueou shell genérico/u);
+  if (windows) {
+    await t.test("OpenCode runs the Windows Git Bash launcher with no sema on PATH", async (t) => {
+      const candidatos = [
+        process.env.OPENCODE_GIT_BASH_PATH,
+        ...[process.env.ProgramFiles, process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs")]
+          .filter((dir): dir is string => Boolean(dir)).map((dir) => path.join(dir, "Git", "bin", "bash.exe")),
+      ];
+      const gitBash = candidatos.find((argv): argv is string => Boolean(argv && path.isAbsolute(argv) && existsSync(argv)));
+      if (!gitBash) return t.skip("Git Bash indisponível");
+      const negarOpen = await openCall(wrapper).then(() => assert.fail("wrapper alternativo aceito"),
+        (erro: Error) => erro.message);
+      assert.ok(negarOpen.includes(" | Bash: "), negarOpen);
+      const prefixoBash = negarOpen.split(" | Bash: ")[1]!.split(cliSub)[0]!;
+      assert.ok(!prefixoBash.includes("\\"), negarOpen);
+      const comandoBash = prefixoBash + sessaoArgs;
+      await openCall(comandoBash);
+      const resultadoBash = spawnSync(gitBash, ["--noprofile", "--norc", "-c", comandoBash], {
+        cwd: base, env, encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(resultadoBash.status, 0, resultadoBash.stderr);
+      assert.equal(JSON.parse(resultadoBash.stdout).command, "sessao");
+    });
+  }
 });
 
 test("Codex admits edits and requires closure in the destination workspace", async (t) => {

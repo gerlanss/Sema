@@ -96,7 +96,13 @@ test("instalador registra os três adaptadores detectados sem afirmar bloqueio a
   const pluginOpenCode = await readFile(caso.opencode, "utf8");
   assert.ok(pluginOpenCode.includes(pathToFileURL(path.join(caso.pastaDist, "opencode.js")).href));
   assert.ok(pluginOpenCode.includes("executavelNode: " + JSON.stringify(await realpath(process.execPath))));
-  assert.ok((await readFile(caso.harness, "utf8")).includes(pathToFileURL(path.join(caso.pastaDist, "harness.js")).href));
+  const patchHarness = await readFile(caso.harness, "utf8");
+  assert.ok(patchHarness.includes(pathToFileURL(path.join(caso.pastaDist, "harness.js")).href));
+  assert.ok(patchHarness.includes("executavelNode: " + JSON.stringify(await realpath(process.execPath))));
+  await writeFile(caso.harness, patchHarness.replace(/      config:\n        executavelNode: .*\n/u, ""));
+  const migrado = await instalarIntegracoesAgente(caso.opcoes);
+  assert.equal(migrado[2]?.alterado, true);
+  assert.equal(await readFile(caso.harness, "utf8"), patchHarness);
   const segundo = await instalarIntegracoesAgente(caso.opcoes);
   assert.ok(segundo.every((item) => !item.alterado));
   await writeFile(path.join(caso.opcoes.raizPacote, "package.json"), JSON.stringify({ version: "4.2.12" }));

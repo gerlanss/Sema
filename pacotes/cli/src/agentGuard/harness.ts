@@ -83,7 +83,8 @@ function reconhecerOperacao(exec: ExecucaoHarness, cwd: string): Pick<EventoAgen
   return { fase: "desconhecido" };
 }
 
-export function apply(ctx: ContextoHarness): void {
+export function apply(ctx: ContextoHarness, config: { executavelNode?: string } = {}): void {
+  const executavelNode = config?.executavelNode ?? (process.versions.bun === undefined ? process.execPath : undefined);
   const autorizacoes = new WeakMap<Readonly<ExecucaoHarness>, ExecucaoHarness>();
   const continuacoes = new WeakMap<AgenteHarness, number>();
 
@@ -117,6 +118,8 @@ export function apply(ctx: ContextoHarness): void {
           cwd,
           sessao: execucao.agent.session.header.id,
           ...reconhecerOperacao(execucao, cwd),
+          ...(executavelNode && (execucao.name === "bash" || execucao.name === "pwsh")
+            ? { launcherSema: { executavelNode, shell: execucao.name } } : {}),
         });
         if (decisao.permitido !== true) return { kind: "deny", reason: "Sema: " + decisao.motivo };
       }
