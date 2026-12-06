@@ -243,13 +243,26 @@ function validarSync(args: readonly string[]): boolean {
 }
 
 function validarGuard(args: readonly string[]): boolean {
-  const parsed = parsearArgumentos(args, { opcoes: ["--sessao", "--mudanca-id", "--teste", "--arquivo", "--sha256"], maxPosicionais: 1 });
+  const parsed = parsearArgumentos(args, {
+    opcoes: ["--sessao", "--mudanca-id", "--teste", "--arquivo", "--sha256", "--alvo",
+      "--teste-node", "--fase", "--dependencia", "--concessao", "--artefato-arquivo"],
+    repetiveis: ["--alvo", "--teste-node", "--dependencia"],
+    maxPosicionais: 1,
+  });
   if (!parsed) return false;
   switch (parsed.posicionais[0] ?? "status") {
     case "agentes-on": return usaSomenteOpcoes(parsed, ["--teste"]) && Boolean(valorOpcao(parsed, "--teste"));
-    case "vincular": return usaSomenteOpcoes(parsed, ["--sessao", "--mudanca-id"])
-      && Boolean(valorOpcao(parsed, "--sessao")) && Boolean(valorOpcao(parsed, "--mudanca-id"));
+    case "vincular": return usaSomenteOpcoes(parsed, ["--sessao", "--mudanca-id", "--alvo", "--teste-node"])
+      && Boolean(valorOpcao(parsed, "--sessao")) && Boolean(valorOpcao(parsed, "--mudanca-id"))
+      && (parsed.opcoes.get("--alvo") ?? []).every((alvo) => normalizarAlvo(alvo) !== undefined);
     case "fechar": return usaSomenteOpcoes(parsed, ["--sessao"]) && Boolean(valorOpcao(parsed, "--sessao"));
+    case "aprovar-navegador": return usaSomenteOpcoes(parsed, ["--sessao", "--mudanca-id", "--artefato-arquivo"])
+      && Boolean(valorOpcao(parsed, "--sessao") && valorOpcao(parsed, "--mudanca-id") && valorOpcao(parsed, "--artefato-arquivo"));
+    case "aprovar-release": return usaSomenteOpcoes(parsed, ["--sessao", "--mudanca-id", "--fase", "--arquivo", "--dependencia"])
+      && Boolean(valorOpcao(parsed, "--sessao") && valorOpcao(parsed, "--mudanca-id") && valorOpcao(parsed, "--arquivo"))
+      && ["audit", "verify", "publish"].includes(valorOpcao(parsed, "--fase") ?? "");
+    case "executar-release": return usaSomenteOpcoes(parsed, ["--sessao", "--concessao"])
+      && Boolean(valorOpcao(parsed, "--sessao")) && /^[a-f0-9]{64}$/u.test(valorOpcao(parsed, "--concessao") ?? "");
     case "gravar": return usaSomenteOpcoes(parsed, ["--sessao", "--arquivo", "--sha256"])
       && Boolean(valorOpcao(parsed, "--sessao")) && Boolean(valorOpcao(parsed, "--arquivo"))
       && /^[a-f0-9]{64}$/u.test(valorOpcao(parsed, "--sha256") ?? "");

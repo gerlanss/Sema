@@ -2,16 +2,17 @@
 // Descrição: Traduz chamadas nativas em decisões de governança.
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import { CONFIGURAR_TESTE_AGENTE, decidirOperacaoAgente, localizarPoliticaAgente, type DecisaoAgente } from "./decision.js";
+import { decidirNavegadorAgente, decidirOperacaoAgente, localizarPoliticaAgente, orientarFechamentoAgente, type DecisaoAgente } from "./decision.js";
 import { validarSintaxeInvocacaoPublica } from "../cliGrammar.js";
 
 export interface EventoAgente {
   cliente: "claude" | "codex" | "opencode" | "harness";
   cwd: string;
   sessao: string;
-  fase: "inicio" | "ler" | "shell" | "editar" | "finalizar" | "desconhecido";
+  fase: "inicio" | "ler" | "shell" | "editar" | "finalizar" | "navegador" | "desconhecido";
   arquivos?: readonly string[];
   comando?: string;
+  entradaNavegador?: unknown;
 }
 
 /** O formato de apply_patch usa cabeçalhos separados para origem e destino. */
@@ -63,7 +64,7 @@ function comandoSemaPermitido(comando: string, sessao: string): boolean {
   if (sub === "--version") return args.length === 2;
   if (args.some((arg) => /^(?:--force|--criar-ausentes|--saida|-s)(?:=|$)/u.test(arg))) return false;
   if (sub === "guard") {
-    return (operacao === "vincular" || operacao === "fechar")
+    return (operacao === "vincular" || operacao === "fechar" || operacao === "executar-release")
       && args[args.indexOf("--sessao") + 1] === sessao
       && validarSintaxeInvocacaoPublica(args.slice(1)).dispatchPermitido;
   }
@@ -104,12 +105,14 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
         permitido: true,
         ativo: true,
         motivo: "Sema ativo. Registre a mudança por docs-impacto, declare as leituras e execute "
-          + "sema guard vincular --sessao " + sessao + " --mudanca-id <id> --json. "
+          + "sema guard vincular --sessao " + sessao + " --mudanca-id <id> --alvo <tecnologia> --json. "
+          + "Repita --alvo por tecnologia ou declare em sema.config.json. "
           + "Encerre os gates com sema guard fechar --sessao " + sessao + " --json."
-          + (workspace.politica.teste ? "" : " " + CONFIGURAR_TESTE_AGENTE),
+          + await orientarFechamentoAgente(workspace.base, sessao, workspace.politica),
       };
     }
     if (evento.fase === "ler") return { permitido: true, ativo: true, motivo: "Ferramenta de leitura conhecida." };
+    if (evento.fase === "navegador") return decidirNavegadorAgente(workspace.base, sessao, evento.entradaNavegador);
     if (evento.fase === "shell") {
       const permitido = evento.comando !== undefined && comandoSemaPermitido(evento.comando, sessao);
       return {
@@ -122,7 +125,7 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
     if (evento.fase === "desconhecido") {
       return { permitido: false, ativo: true, motivo: "Sema não conseguiu comprovar o efeito dessa ferramenta." };
     }
-    return await decidirOperacaoAgente(workspace.base, sessao, evento.fase, arquivos);
+    return await decidirOperacaoAgente(workspace.base, sessao, evento.fase, arquivos, evento.cliente === "harness");
   } catch {
     return { permitido: false, ativo: true, motivo: "Sema não pôde determinar autorização para a operação." };
   }

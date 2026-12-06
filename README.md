@@ -273,12 +273,13 @@ loads the hooks, Sema enforces the workflow by default in workspaces with
 | OpenCode | Requires a bound change before edits. OpenCode controls when the chat ends. |
 | DeepSeek Harness | Enforces tool decisions through `ToolGuard` and can ask the agent to continue when closure checks are pending. |
 
-`sema guard vincular` checks required readings, validates the contract, runs
-fresh drift and impact analysis, and generates a scaffold before editing.
-`sema guard fechar` rechecks the current files and runs the project's tests.
-Set the test command from the workspace root with
-`sema guard agentes-on --teste <json-array> --json`. The array starts with the
-absolute path to the test executable, followed by its arguments.
+`sema guard vincular` checks required readings, validation, drift and impact.
+It generates a scaffold for each declared target before editing. Use `--alvo`
+to choose the technology for the change. `sema guard fechar` runs the applicable
+project build and tests. Node build and test scripts, linked Node tests, Cargo and pytest run without
+registering a runner. Closing reports evidence by target. A selected executable
+target without test evidence stays pending. An operator can configure a custom runner with
+`sema guard agentes-on --teste <json-array> --json`.
 [Full agent setup and verification workflow](./docs/cli.md#agent-enforcement)
 
 `sema skill status --json` checks the launcher and skill. `sema skill sync --json`
