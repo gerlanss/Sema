@@ -7,7 +7,7 @@ the first proving ground, not the product boundary.
 
 ## Current Line
 
-- Version: `5.0.0`
+- Version: `5.0.1`
 - Package: `@semacode/cli`
 - Last updated: 2026-12-06
 - Reference commit: `72785b4`
