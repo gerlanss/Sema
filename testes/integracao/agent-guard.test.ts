@@ -721,7 +721,10 @@ test("mixed targets require coverage and Codex operator grants are exact and sin
   const cua = (code: string, title?: string) => hook("mcp__cua_repl__js", title === undefined ? { code } : { code, title });
   const negada = async (prova: Promise<object>) => assert.match(JSON.stringify(await prova), /"permissionDecision":"deny"/u);
 
-  await negada(cua("await cua.rewriteDocumentation()"));
+  const semVinculo = JSON.stringify(await cua("await cua.rewriteDocumentation()"));
+  assert.match(semVinculo, /"permissionDecision":"deny"/u);
+  assert.match(semVinculo, /sema docs-impacto/u);
+  assert.match(semVinculo, /sema guard vincular --sessao codex:concessoes/u);
   declararLeituras();
   vincular();
   const parcial = fechar();
@@ -759,13 +762,30 @@ test("mixed targets require coverage and Codex operator grants are exact and sin
   assert.equal(estado(completo, "javascript"), "testado");
   assert.equal(await readFile(path.join(cwd, "yoy-ran"), "utf8"), "ok");
 
-  await negada(cua("await cua.getState()"));
+  const solicitacao = { code: "await cua.getState() /* fixture-nao-ecoar */", title: "Inventário de teste", timeout_ms: 6000 };
+  const ferramenta = "mcp__cua_repl__js";
+  const bloqueio = await hook(ferramenta, solicitacao);
+  const motivo = (bloqueio as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } }).hookSpecificOutput;
+  assert.equal(motivo.permissionDecision, "deny");
+  assert.match(motivo.permissionDecisionReason, /1\. Agente:.*JSON UTF-8/u);
+  assert.match(motivo.permissionDecisionReason, /2\. Operador:.*próprio terminal/u);
+  assert.match(motivo.permissionDecisionReason, /3\. Agente:.*Reenvie a mesma chamada uma vez/u);
+  assert.doesNotMatch(motivo.permissionDecisionReason, /fixture-nao-ecoar|Inventário de teste/u);
+  const comandoMostrado = motivo.permissionDecisionReason.match(/sema guard aprovar-navegador --sessao codex:concessoes --mudanca-id (\S+) --artefato-arquivo (sema-cua-[a-f0-9]{16}\.json) --json/u);
+  assert.ok(comandoMostrado);
+  assert.equal(comandoMostrado[1], docs.mudancaId);
   await negada(cua("await cua.rewriteDocumentation(); await cua.getState()"));
-  await writeFile(path.join(cwd, "primeira-cua.json"), JSON.stringify({ code: "await cua.getState()" }));
-  aprovado("guard", "aprovar-navegador", "--sessao", sessao, "--mudanca-id", docs.mudancaId,
-    "--artefato-arquivo", "primeira-cua.json");
-  assert.deepEqual(await cua("await cua.getState()"), {});
-  await negada(cua("await cua.getState()"));
+  await negada(hook("exec_command", { command: comandoMostrado[0] }));
+  const arquivoPedido = path.join(cwd, comandoMostrado[2]);
+  await assert.rejects(readFile(arquivoPedido), { code: "ENOENT" });
+  await writeFile(arquivoPedido, JSON.stringify(solicitacao));
+  aprovado(...comandoMostrado[0].split(" ").slice(1, -1));
+  await negada(hook(ferramenta, { ...solicitacao, timeout_ms: 6001 }));
+  assert.deepEqual(await hook(ferramenta, solicitacao), {});
+  const reutilizada = JSON.stringify(await hook(ferramenta, solicitacao));
+  assert.match(reutilizada, /"permissionDecision":"deny"/u);
+  assert.match(reutilizada, /já foi consumida/u);
+  assert.match(JSON.stringify(await hook(ferramenta, { ...solicitacao, extra: true })), /payload não é válido/u);
   assert.deepEqual(await cua("await cua.rewriteDocumentation()"), {});
   await negada(cua("await cua.getState()"));
   const consulta = "await tab.playwright.domSnapshot()";
