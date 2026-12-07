@@ -255,6 +255,11 @@ async function carregarVinculo(base: string, sessao: string): Promise<VinculoAge
   }
 }
 
+/** Sugere o gate da própria sessão; esta leitura não cria nem autoriza vínculo. */
+export async function comandoFechamentoVinculadoAgente(base: string, sessao: string): Promise<string | undefined> {
+  return await carregarVinculo(base, sessao) ? comandoFechamento(sessao) : undefined;
+}
+
 async function salvarVinculo(base: string, vinculo: VinculoAgente) {
   await escreverArquivoWorkspaceSeguro(base, arquivoSessao(vinculo.sessao), JSON.stringify(vinculo, null, 2) + "\n", { sobrescrever: true });
 }
