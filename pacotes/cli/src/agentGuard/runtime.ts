@@ -4,6 +4,7 @@ import { lstat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  comandoFechamentoVinculadoAgente,
   conferirDestinosAgente,
   decidirNavegadorAgente,
   decidirOperacaoAgente,
@@ -70,16 +71,27 @@ function prefixosLauncherOficial(launcher: EventoAgente["launcherSema"]): string
   return launcher.shell === "opencode" && process.platform === "win32" ? [ps, bash] : [bash];
 }
 
-function orientarLauncher(prefixos: readonly string[]): string {
+function orientarLauncher(prefixos: readonly string[], exemplo = 'sessao "descreva a tarefa" --json'): string {
   if (prefixos.length === 0) {
     return " Se sema não resolver no PATH do cliente, informe a falha de instalação ao operador; não troque de shell.";
   }
-  const exemplo = ' sessao "descreva a tarefa" --json';
   return " Se sema não resolver no PATH do cliente, substitua apenas o executável pelo launcher oficial deste adaptador, sem adicionar prefixos, pipes ou outra operação: "
-    + prefixos.map((prefixo, i) => (prefixos.length > 1 ? (i === 0 ? "PowerShell: " : "Bash: ") : "") + prefixo + exemplo).join(" | ") + ".";
+    + prefixos.map((prefixo, i) => (prefixos.length > 1 ? (i === 0 ? "PowerShell: " : "Bash: ") : "") + prefixo + " " + exemplo).join(" | ") + ".";
 }
 
-function orientarBloqueioShell(comando: string | undefined, destinoGovernado: boolean, prefixos: readonly string[]): string {
+function orientarRecuperacao(fechamento?: string): string {
+  if (!fechamento) {
+    return ' Próximo passo: use a ferramenta nativa de leitura ou sema sessao "descreva a tarefa" --json. '
+      + "Esta sessão ainda não tem mudança vinculada. Siga o fluxo da sessão para preparar o contrato e registrar o vínculo antes de testar. "
+      + "Se não houver um caminho permitido, pare e peça autorização específica ao operador. Não repita o bloqueio nem tente por outro shell ou ferramenta.";
+  }
+  return " Próximo passo: para consultar o projeto use a ferramenta nativa de leitura. "
+    + "Se estava tentando testar e concluiu as edições vinculadas, execute " + fechamento + ". "
+    + "Se não houver um caminho permitido, pare e peça autorização específica ao operador. Não repita o bloqueio nem tente por outro shell ou ferramenta.";
+}
+
+function orientarBloqueioShell(comando: string | undefined, destinoGovernado: boolean,
+  prefixos: readonly string[], fechamento?: string): string {
   const motivo = "Sema bloqueou shell genérico.";
   if (!destinoGovernado) {
     return motivo + " Próximo passo: retorne ao workspace governado para rodar sema --version. "
@@ -90,10 +102,7 @@ function orientarBloqueioShell(comando: string | undefined, destinoGovernado: bo
       + 'sema sessao "descreva a tarefa" --json ou repita sua operação Sema sem o wrapper. '
       + orientarLauncher(prefixos).trimStart();
   }
-  return motivo + ' Próximo passo: para consultar o projeto, use a ferramenta nativa de leitura '
-    + 'ou sema sessao "descreva a tarefa" --json. Para testar uma mudança vinculada, use o fechamento do Guard. '
-    + "Se precisar de outra operação, peça a autorização específica ao operador."
-    + orientarLauncher(prefixos);
+  return motivo + orientarRecuperacao(fechamento) + orientarLauncher(prefixos, fechamento?.slice("sema ".length));
 }
 
 /**
@@ -172,7 +181,8 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
           permitido,
           ativo: true,
           motivo: permitido ? "Comando de leitura ou governança reconhecido."
-            : orientarBloqueioShell(evento.comando, Boolean(destino), prefixos),
+            : orientarBloqueioShell(evento.comando, Boolean(destino), prefixos,
+              destino ? await comandoFechamentoVinculadoAgente(destino.base, sessao) : undefined),
         };
       }
       return { permitido: true, ativo: false, motivo: "Nenhum workspace governado pelo Sema localizado." };
@@ -193,7 +203,10 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
     if (evento.fase === "ler") return { permitido: true, ativo: true, motivo: "Ferramenta de leitura conhecida." };
     if (evento.fase === "navegador") return decidirNavegadorAgente(workspace.base, sessao, evento.entradaNavegador);
     if (evento.fase === "desconhecido") {
-      return { permitido: false, ativo: true, motivo: "Sema não conseguiu comprovar o efeito dessa ferramenta. Próximo passo: use uma ferramenta nativa reconhecida para ler o alvo. Se a operação ainda for necessária, peça autorização específica ao operador; não tente por outro shell." };
+      const fechamento = await comandoFechamentoVinculadoAgente(workspace.base, sessao);
+      return { permitido: false, ativo: true, motivo: "Sema não conseguiu comprovar o efeito dessa ferramenta."
+        + orientarRecuperacao(fechamento) + (evento.launcherSema
+          ? orientarLauncher(prefixosLauncherOficial(evento.launcherSema), fechamento?.slice("sema ".length)) : "") };
     }
     const decisao = await decidirOperacaoAgente(workspace.base, sessao, evento.fase, arquivos, evento.cliente === "harness");
     if (evento.fase === "finalizar" && evento.cliente === "codex" && decisao.permitido) {

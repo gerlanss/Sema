@@ -127,6 +127,21 @@ test("native tool decisions require a scoped change, a real scaffold, and curren
   const chamada = {
     name: "pwsh", agent: sessaoHarness, signal: new AbortController().signal,
   };
+  for (const entrada of [
+    { name: "pwsh", arguments: { command: "cargo --version" } },
+    { name: "pwsh", arguments: { command: "cargo --version; rustc --version" } },
+    { name: "tools_search", arguments: { query: "tools_call terminal shell" } },
+  ]) {
+    const negada = await pre({ ...chamada, ...entrada }, async () => {
+      throw new Error("Denied tools must not reach the runner.");
+    });
+    assert.equal(negada.kind, "deny");
+    if (negada.kind !== "deny") throw new Error("Expected a native Harness denial.");
+    assert.match(negada.reason, /ainda não tem mudança vinculada/u);
+    assert.match(negada.reason, /sema sessao/u);
+    assert.match(negada.reason, /pare e peça autorização.*Não repita/u);
+    assert.doesNotMatch(negada.reason, /guard fechar/u);
+  }
   const negarWrapper = await pre({
     ...chamada,
     arguments: { command: '& "$env:SystemRoot/PowerShell.exe" -File "$HOME/.sema/bin/sema-managed.ps1" ' + intencao },
@@ -153,6 +168,14 @@ test("native tool decisions require a scoped change, a real scaffold, and curren
   aprovado(...leitura.proximasChamadas.finalizar.slice(0, -1));
   const preparado = aprovado("guard", "vincular", "--sessao", sessao, "--mudanca-id", leitura.mudancaId);
   assert.ok((await readdir(path.join(cwd, preparado.scaffold))).length > 0);
+  for (const fase of ["shell", "desconhecido"] as const) {
+    const negada = await avaliarEventoAgente({ cliente: "codex", cwd, sessao: "proof", fase,
+      comando: "cargo test", launcherSema: { executavelNode: process.execPath, shell: "pwsh" } });
+    assert.equal(negada.permitido, false);
+    assert.match(negada.motivo, /sema guard fechar --sessao codex:proof --json/u);
+    assert.match(negada.motivo, /bin\.js' guard fechar --sessao codex:proof --json/u);
+    assert.doesNotMatch(negada.motivo, /ainda não tem mudança vinculada/u);
+  }
   const multiplos = aprovado("guard", "vincular", "--sessao", "codex:multiplos",
     "--mudanca-id", leitura.mudancaId, "--alvo", "js", "--alvo", "python");
   assert.deepEqual(multiplos.alvos, ["javascript", "python"]);
