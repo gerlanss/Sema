@@ -217,10 +217,19 @@ scoped Sema commands. Use a separate patch for each workspace. The Codex hook ch
 each edited workspace has current closure evidence before the session can stop.
 Codex still applies its native permissions to the tool call.
 
-From the workspace root, the operator can grant one exact CUA call in an active
-Codex session using a JSON file with the call's `code`, `title` and `timeout_ms`
-fields. The hook checks the call against the grant and consumes it on use.
-The literal CUA documentation query is available to a bound session.
+For a blocked browser call, the Guard reports why, provides a workspace-relative
+filename, and prints the approval command with the actual session and change IDs.
+
+1. The agent prepares the UTF-8 JSON file in the workspace root, or hands the
+   complete JSON to the operator if the agent cannot write it. Preserve the exact
+   `code` and include `title` and `timeout_ms` only if supplied in the call. Do not
+   put credentials in the file or commit it.
+2. The operator reviews the URL, action and exact payload, then runs the displayed
+   command from their own terminal in the workspace root. Chat approval alone
+   does not issue an approval receipt.
+3. On success the agent submits the exact same call once. The grant expires
+   after 15 minutes, is single-use, and does not apply to a different payload.
+   The literal CUA documentation query is available to a bound session.
 
     sema guard aprovar-navegador --sessao <id> --mudanca-id <change-id> --artefato-arquivo <call.json> --json
 

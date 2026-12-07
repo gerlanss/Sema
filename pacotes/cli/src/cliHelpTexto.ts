@@ -154,6 +154,7 @@ export function criarAjudaRaiz(versao: string): string {
       "sema guard agentes-on --teste <json-argv> [--json]",
       "sema guard vincular --sessao <id-do-hook> --mudanca-id <id> [--json]",
       "sema guard fechar --sessao <id-do-hook> [--json]",
+      "sema guard aprovar-navegador --sessao <id-do-hook> --mudanca-id <id> --artefato-arquivo <chamada.json> [--json] (operador; uso único)",
       "sema guard gravar --sessao bionic:<id> --arquivo <path> --sha256 <hash> [--json] (UTF-8 em stdin)",
       "sema finalizar-mudanca --mudanca-id <id> [--doc-lida <caminho>] [--json] (alternativa: --intencao <acao> --arquivo <caminho>)",
       "sema author briefing <arquivo.sema> [--json]",

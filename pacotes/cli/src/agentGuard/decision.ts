@@ -443,28 +443,60 @@ export async function aprovarNavegadorAgente(base: string, sessao: string, mudan
   return recibo;
 }
 
+function orientarConcessaoNavegador(contexto: ContextoConcessao, digest: string, causa: string): DecisaoAgente {
+  const arquivo = "sema-cua-" + digest.slice(0, 16) + ".json";
+  const comando = "sema guard aprovar-navegador --sessao " + contexto.sessao
+    + " --mudanca-id " + contexto.mudancaId + " --artefato-arquivo " + arquivo + " --json";
+  return falha([
+    "Chamada de navegador bloqueada: " + causa,
+    "1. Agente: prepare o arquivo " + arquivo + " na raiz deste workspace, em JSON UTF-8, como objeto com o code exato e, somente se presentes na chamada, title e timeout_ms. Não altere nem reescreva os valores e não inclua segredos. Se o Guard não permitir gravar o arquivo, entregue o JSON completo ao operador para que ele o salve na raiz. Não versione o arquivo.",
+    "2. Operador: revise o JSON, o endereço e o efeito pretendido. Se aprovar, execute em seu próprio terminal, na raiz deste workspace: " + comando,
+    "3. Agente: aguarde a confirmação de sucesso desse comando (um “pode fazer” no chat não emite o recibo). Reenvie a mesma chamada uma vez, sem mudar code, title ou timeout_ms. A concessão é de uso único e expira em 15 minutos; outra chamada exige nova revisão.",
+  ].join("\n"));
+}
+
 export async function decidirNavegadorAgente(base: string, sessao: string, entrada: unknown): Promise<DecisaoAgente> {
+  if (!SESSAO.test(sessao) || !sessao.startsWith("codex:")) {
+    return falha("CUA exige uma sessão Codex válida. 1. Abra ou retome um chat Codex no workspace governado. 2. Use o ID real fornecido pelo hook para vincular a mudança. 3. Repita a preparação da chamada nesse chat; não tente usar outro cliente como atalho.");
+  }
+  let contexto: ContextoConcessao;
   try {
-    if (!sessao.startsWith("codex:")) return falha("CUA exige uma sessão Codex vinculada. Próximo passo: vincule a mudança na sessão Codex e peça ao operador a concessão exata da chamada.");
-    const { contexto } = await contextoConcessao(base, sessao);
-    const { codigo, digest } = chamadaExata(entrada);
-    if (codigo === "await cua.rewriteDocumentation()" || codigo === "await cua.rewriteDocumentation();") {
-      return permite("Consulta literal da documentação CUA vinculada à mudança.");
-    }
+    ({ contexto } = await contextoConcessao(base, sessao));
+  } catch {
+    return falha([
+      "CUA bloqueada: esta sessão está sem vínculo de mudança válido ou o contrato/configuração mudou.",
+      "1. Agente: execute sema docs-impacto com a intenção e o contrato afetado; confira os documentos listados e rode a chamada de finalizar indicada no resultado.",
+      "2. Na raiz do workspace, execute sema guard vincular --sessao " + sessao + " --mudanca-id <id de docs-impacto> --alvo <tecnologia do projeto> --json, substituindo os dois campos pelo ID e alvo reais.",
+      "3. Depois de vincular com sucesso, prepare novamente a chamada CUA; se exigir concessão, siga a instrução específica do novo bloqueio.",
+    ].join("\n"));
+  }
+  let chamada: ReturnType<typeof chamadaExata>;
+  try {
+    chamada = chamadaExata(entrada);
+  } catch {
+    return falha("CUA bloqueada: o payload não é válido. 1. Prepare um objeto com code não vazio, title opcional e timeout_ms opcional (inteiro de 1 a 120000). 2. Retire campos extras e confirme o efeito pretendido. 3. Submeta a chamada corrigida e siga o pedido de concessão se aparecer.");
+  }
+  const { codigo, digest } = chamada;
+  if (codigo === "await cua.rewriteDocumentation()" || codigo === "await cua.rewriteDocumentation();") {
+    return permite("Consulta literal da documentação CUA vinculada à mudança.");
+  }
+  try {
     const indice = await lerJsonSeguro(base, chaveNavegador(contexto, digest)).catch((erro: unknown) => {
       if (ausente(erro)) return undefined;
       throw erro;
     }) as { concessao?: unknown } | undefined;
-    if (!indice) return falha("Peça ao operador uma concessão para o payload exato desta chamada CUA.");
+    if (!indice) return orientarConcessaoNavegador(contexto, digest, "não existe concessão para este payload exato.");
     const concessao = await carregarConcessao(base, contexto, indice.concessao);
     if (concessao.acao.tipo !== "navegador" || concessao.acao.digest !== digest) {
-      return falha("A concessão não corresponde à chamada CUA. Próximo passo: peça ao operador uma nova concessão para a chamada exata; não reutilize a anterior.");
+      return orientarConcessaoNavegador(contexto, digest, "a concessão existente não corresponde à chamada exata.");
     }
     await consumirConcessao(base, concessao.id);
     return permite("Concessão do operador consumida para esta chamada CUA.");
   } catch (erro) {
-    return falha(erro instanceof Error && !("code" in erro) && !(erro instanceof SyntaxError)
-      ? erro.message : "Autorização CUA indisponível. Próximo passo: confirme a sessão e peça ao operador para revisar a concessão exata; não repita a chamada até a revisão.");
+    const causa = erro instanceof Error && /já consumida/u.test(erro.message)
+      ? "a concessão já foi consumida; não a reutilize."
+      : "a concessão está expirada, ausente, incompatível ou não pôde ser verificada.";
+    return orientarConcessaoNavegador(contexto, digest, causa);
   }
 }
 
