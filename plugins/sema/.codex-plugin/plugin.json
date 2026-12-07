@@ -1,6 +1,6 @@
 {
   "name": "sema",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "Use Sema before creating or editing software: ask about first-time adoption, confirm context, and follow local contracts.",
   "author": {
     "name": "OtimiTare",

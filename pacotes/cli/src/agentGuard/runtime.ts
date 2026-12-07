@@ -2,6 +2,7 @@
 // Descrição: Traduz chamadas nativas em decisões de governança.
 import { lstat } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   conferirDestinosAgente,
   decidirNavegadorAgente,
@@ -22,6 +23,8 @@ export interface EventoAgente {
   comando?: string;
   cwdComando?: string;
   entradaNavegador?: unknown;
+  // Somente os adaptadores passam este valor; nunca o JSON da ferramenta.
+  launcherSema?: { executavelNode: string; shell: "bash" | "pwsh" | "opencode" };
 }
 
 /** O formato de apply_patch usa cabeçalhos separados para origem e destino. */
@@ -50,7 +53,33 @@ const COMANDOS_SEMA = new Set([
   "descobrir", "diagnosticos", "doctor", "capabilities",
 ]);
 
-function orientarBloqueioShell(comando: string | undefined, destinoGovernado: boolean): string {
+/** Prefixos fechados, oriundos do adaptador instalado, não da chamada do agente. */
+function prefixosLauncherOficial(launcher: EventoAgente["launcherSema"]): string[] {
+  if (!launcher || typeof launcher.executavelNode !== "string") return [];
+  const cli = fileURLToPath(new URL("../bin.js", import.meta.url));
+  const node = launcher.executavelNode;
+  // Evita diferenças de quoting/expansão entre os shells suportados. Em um
+  // caminho incomum que não se possa representar, falhe fechado.
+  const seguro = (arquivo: string) =>
+    path.isAbsolute(arquivo) && /^[\p{L}\p{M}\p{N} _./:@()+\\-]+$/u.test(arquivo);
+  if (!seguro(node) || !seguro(cli)) return [];
+  const ps = "& '" + node + "' '" + cli + "'";
+  const paraBash = (arquivo: string) => process.platform === "win32" ? arquivo.replaceAll("\\", "/") : arquivo;
+  const bash = "'" + paraBash(node) + "' '" + paraBash(cli) + "'";
+  if (launcher.shell === "pwsh") return [ps];
+  return launcher.shell === "opencode" && process.platform === "win32" ? [ps, bash] : [bash];
+}
+
+function orientarLauncher(prefixos: readonly string[]): string {
+  if (prefixos.length === 0) {
+    return " Se sema não resolver no PATH do cliente, informe a falha de instalação ao operador; não troque de shell.";
+  }
+  const exemplo = ' sessao "descreva a tarefa" --json';
+  return " Se sema não resolver no PATH do cliente, substitua apenas o executável pelo launcher oficial deste adaptador, sem adicionar prefixos, pipes ou outra operação: "
+    + prefixos.map((prefixo, i) => (prefixos.length > 1 ? (i === 0 ? "PowerShell: " : "Bash: ") : "") + prefixo + exemplo).join(" | ") + ".";
+}
+
+function orientarBloqueioShell(comando: string | undefined, destinoGovernado: boolean, prefixos: readonly string[]): string {
   const motivo = "Sema bloqueou shell genérico.";
   if (!destinoGovernado) {
     return motivo + " Próximo passo: retorne ao workspace governado para rodar sema --version. "
@@ -59,11 +88,12 @@ function orientarBloqueioShell(comando: string | undefined, destinoGovernado: bo
   if (/sema-managed\.ps1|sema\.(?:cmd|ps1|exe)/iu.test(comando ?? "")) {
     return motivo + ' O Guard não aceita launchers alternativos. Próximo passo: use o comando direto '
       + 'sema sessao "descreva a tarefa" --json ou repita sua operação Sema sem o wrapper. '
-      + "Se sema não resolver no PATH do cliente, informe a falha de instalação ao operador; não troque de shell.";
+      + orientarLauncher(prefixos).trimStart();
   }
   return motivo + ' Próximo passo: para consultar o projeto, use a ferramenta nativa de leitura '
     + 'ou sema sessao "descreva a tarefa" --json. Para testar uma mudança vinculada, use o fechamento do Guard. '
-    + "Se precisar de outra operação, peça a autorização específica ao operador.";
+    + "Se precisar de outra operação, peça a autorização específica ao operador."
+    + orientarLauncher(prefixos);
 }
 
 /**
@@ -133,12 +163,16 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
     if (evento.fase === "shell") {
       const destino = evento.cwdComando ? await localizarPoliticaAgente(evento.cwdComando) : workspace;
       if (workspace || destino) {
-        const permitido = Boolean(destino && evento.comando && comandoSemaPermitido(evento.comando, sessao));
+        const prefixos = prefixosLauncherOficial(evento.launcherSema);
+        const comando = evento.comando;
+        const oficial = comando && prefixos.find((prefixo) => comando.startsWith(prefixo + " "));
+        const normalizado = oficial ? "sema" + comando!.slice(oficial.length) : comando;
+        const permitido = Boolean(destino && normalizado && comandoSemaPermitido(normalizado, sessao));
         return {
           permitido,
           ativo: true,
           motivo: permitido ? "Comando de leitura ou governança reconhecido."
-            : orientarBloqueioShell(evento.comando, Boolean(destino)),
+            : orientarBloqueioShell(evento.comando, Boolean(destino), prefixos),
         };
       }
       return { permitido: true, ativo: false, motivo: "Nenhum workspace governado pelo Sema localizado." };
@@ -152,7 +186,8 @@ export async function avaliarEventoAgente(evento: EventoAgente): Promise<Decisao
           + "sema guard vincular --sessao " + sessao + " --mudanca-id <id> --alvo <tecnologia> --json. "
           + "Repita --alvo por tecnologia ou declare em sema.config.json. "
           + "Encerre os gates com sema guard fechar --sessao " + sessao + " --json."
-          + await orientarFechamentoAgente(workspace.base, sessao, workspace.politica),
+          + await orientarFechamentoAgente(workspace.base, sessao, workspace.politica)
+          + (evento.launcherSema ? orientarLauncher(prefixosLauncherOficial(evento.launcherSema)) : ""),
       };
     }
     if (evento.fase === "ler") return { permitido: true, ativo: true, motivo: "Ferramenta de leitura conhecida." };

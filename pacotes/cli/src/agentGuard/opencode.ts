@@ -147,6 +147,8 @@ async function decidirOperacaoOpenCode({ cwd, sessao, tool, args }: OperacaoOpen
     cwd,
     sessao,
     ...reconhecerOperacao(tool, args, cwd, arquivosApplyPatch),
+    ...(tool === undefined || tool === "bash"
+      ? { launcherSema: { executavelNode: process.execPath, shell: "opencode" } } : {}),
   });
 }
 

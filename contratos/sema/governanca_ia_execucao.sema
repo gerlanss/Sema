@@ -75,6 +75,7 @@ module sema.produto.governanca_ia.execucao {
       liberar_patch_com_arquivos_de_raizes_protegidas_distintas
       ignorar_destinos_protegidos_editados_no_stop_do_codex
       permitir_consulta_cua_com_codigo_fora_da_forma_literal_sem_concessao
+      aceitar_launcher_informado_pelo_agente_ou_comandos_compostos
       conceder_operacao_por_ferramenta_controlada_pelo_agente
       reutilizar_concessao_de_navegador_ou_release
       executar_release_sem_concessao_da_fase_exata_e_hashes_dos_arquivos
@@ -95,6 +96,7 @@ module sema.produto.governanca_ia.execucao {
     guarantees {
       chamada_permitida deve_ser falso quando decisao_de_escrita_nao_for_positiva
       motivo deve_ser incluir_causa_e_proximo_passo_permitido quando_chamada_for_bloqueada
+      motivo deve_ser indicar_launcher_instalado_quando_cli_ausente_do_path_no_harness_ou_opencode
       cobertura deve_ser limitada_aos_eventos_confirmados
       cobertura deve_ser ativa_em_workspace_governado_com_hook_carregado
       cobertura deve_ser verificar_eventos_pretooluse_e_stop_do_claude_code
